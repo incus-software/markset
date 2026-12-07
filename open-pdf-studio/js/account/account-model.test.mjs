@@ -62,14 +62,20 @@ test('only the desktop app shows the account button', () => {
   assert.equal(toontAccount({ inTauri: true, mobiel: false, gehost: true }), false, 'inside a host');
 });
 
-test('the Rust side takes the shared crate and registers the standard commands', () => {
+// Markset: the OpenAEC account is left out. No account commands, no
+// openaec-account crate, and the interface never offers to sign in.
+test('Markset: no account on the Rust side and none in the interface', async () => {
   const lib = readFileSync(new URL('../../src-tauri/src/lib.rs', import.meta.url), 'utf8');
   for (const c of ['account_status', 'account_sign_in', 'account_cancel', 'account_sign_out', 'account_access_token']) {
-    assert.ok(lib.includes(`account::${c},`), c);
+    assert.ok(!lib.includes(`account::${c},`), c);
   }
-  assert.ok(lib.includes('.manage(account::AccountState::default())'));
+  assert.ok(!/^mod account;/m.test(lib));
   const cargo = readFileSync(new URL('../../src-tauri/Cargo.toml', import.meta.url), 'utf8');
-  assert.match(cargo, /openaec-account = \{ path = "\.\.\/\.\.\/openaec-account" \}/);
+  assert.doesNotMatch(cargo, /^\s*openaec-account\s*=/m);
+  assert.doesNotMatch(cargo, /^\s*keyring\s*=/m);
+  const store = readFileSync(new URL('../solid/stores/accountStore.js', import.meta.url), 'utf8');
+  assert.match(store, /const MARKSET_ZONDER_ACCOUNT = true;/);
+  assert.match(store, /if \(MARKSET_ZONDER_ACCOUNT\) return false;/);
 });
 
 test('Save in the SuperCloud is in the File menu, greyed out as coming soon', () => {

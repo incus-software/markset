@@ -26,5 +26,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: node --test js/annotations/geometric-line-styles.test.mjs js/pdf/geometric-line-styles-roundtrip.test.mjs
+      # Markset: js/pdf/geometric-line-styles-roundtrip.test.mjs renders with MuPDF
+      # (AGPL), which Markset does not install; it is left out here.
+      - run: node --test js/annotations/geometric-line-styles.test.mjs
       - run: node scripts/test-geometric-line-styles.mjs
