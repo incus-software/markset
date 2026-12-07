@@ -42,11 +42,22 @@ async function toonAdres(url) {
 }
 
 /**
+ * True for http:, https: and mailto: addresses only.
+ * @param {string} url
+ */
+export function isWebOfMail(url) {
+  return /^(https?:\/\/|mailto:)/i.test(String(url || '').trim());
+}
+
+/**
  * Open een adres buiten de app. Als gast: het adres in een melding.
  * @param {string} url
  */
 export async function openExtern(url) {
   if (isTauri()) {
+    // Only web and mail addresses leave the app this way. A link in a PDF to
+    // file:, a UNC path or a program's own scheme is shown, never run.
+    if (!isWebOfMail(url)) { await toonAdres(url); return; }
     // Headless: geen browser van de gebruiker naar voren halen.
     if (slaOverInHeadless(`open external ${url}`)) return;
 
