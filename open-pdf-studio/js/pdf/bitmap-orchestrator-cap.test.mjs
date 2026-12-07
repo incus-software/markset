@@ -42,15 +42,18 @@ for (const zoom of [0.75, 1, 1.5, 4]) {
     assert.equal(asked.length, 1, `one render, asked: ${asked}`);
     assert.ok(asked[0] <= CAP + 1e-9, `scale ${asked[0]} exceeds the cap ${CAP}`);
     assert.ok(Math.max(A0.pageW, A0.pageH) * asked[0] <= 4096 + 1e-6);
-    assert.equal(viewport.currentBitmap, `whole@${asked[0]}`);
+    // Markset: the one render is the exact-scale render (zoom-render-plan.js).
+    assert.equal(viewport.currentBitmap, `exact@${asked[0]}`);
   });
 }
 
-test('below the cap the power-of-two bucket and the exact settle render stay as they were', async () => {
+// Markset: no power-of-two bucket first, below the cap either; one render at
+// the exact scale the screen needs (see bitmap-orchestrator.js).
+test('below the cap Markset renders once, at the exact scale', async () => {
   const asked = renders();
-  // A4 portrait at 75% on a 2x screen: target 1.5, bucket 2 (1684 px), exact 1.5.
+  // A4 portrait at 75% on a 2x screen: target 1.5.
   Object.assign(viewport, { active: true, pageType: 'raster', filePath: 'a4.pdf', pageNum: 1, rotation: 0, zoom: 0.75, currentBitmap: null, pageW: 595, pageH: 842 });
   await ensureBitmapForCurrentView();
-  assert.deepEqual(asked, [2, 1.5]);
+  assert.deepEqual(asked, [1.5]);
   assert.equal(viewport.currentBitmap, 'exact@1.5');
 });

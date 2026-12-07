@@ -1,7 +1,6 @@
 import { createSignal, onMount, onCleanup } from 'solid-js';
 import { weergaveKnoppen, vorigeWeergave, volgendeWeergave } from '../../pdf/weergave-geschiedenis.js';
 import { sneltoetsVoor } from '../stores/keybindingStore.js';
-import AccountButton from './account/AccountButton.jsx';
 import { appVersion } from '../../core/app-version.js';
 import { state } from '../../core/state.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
@@ -164,8 +163,7 @@ export default function TitleBar() {
       </div>
 
       <div class="window-controls">
-        {/* The OpenAEC account, the same in every OpenAEC tool. */}
-        <AccountButton />
+        {/* Markset: no OpenAEC account button. */}
         <button
           id="send-feedback"
           class="send-feedback-btn"

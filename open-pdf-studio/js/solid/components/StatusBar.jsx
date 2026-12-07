@@ -1,9 +1,6 @@
 import { readRenderDiagnostics, subscribeRenderDiagnostics } from '../../pdf/render-diagnostics.js';
 import { readableToolName } from '../../../markset/tool-label.js'; // Markset
-import { sneltoetsVoor } from '../stores/keybindingStore.js';
 import { actualSizeIcon, fitPageIcon, fitWidthIcon } from '../data/ribbonIcons.js';
-import { account, heeftAccount, openAccountVenster } from '../stores/accountStore.js';
-import { korteNaam } from '../../account/account-model.js';
 import { toggleFullscreen } from '../../ui/chrome/fullscreen.js';
 import { isFullscreen } from '../stores/ribbonStore.js';
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
@@ -391,16 +388,7 @@ export default function StatusBar() {
             <button class="status-nav-btn" id="status-rotate-right" tabIndex={-1} title={tRibbon('home.rotateRight')} aria-label={tRibbon('home.rotateRight')} onClick={() => draai(90)} innerHTML={rotateRightIcon} />
           </div>
 
-          {/* The OpenAEC account: the same window as the title bar button opens. */}
-          <Show when={heeftAccount()}>
-            <button class="status-nav-btn status-item status-account" id="status-account" tabIndex={-1}
-              onClick={openAccountVenster}
-              title={tCommon('account.title')}>
-              {account().signedIn
-                ? tCommon('account.statusSignedIn', { name: korteNaam(account()) })
-                : tCommon('account.statusSignedOut')}
-            </button>
-          </Show>
+          {/* Markset: no OpenAEC account item. */}
 
           {/* Volledig scherm binnen handbereik (#1310); F11 doet hetzelfde. */}
           <div class="status-viewmode-controls status-fullscreen-controls">

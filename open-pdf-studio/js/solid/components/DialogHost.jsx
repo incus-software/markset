@@ -23,7 +23,6 @@ import PlaceOnPagesDialog from '../../../markset/place-on-pages/PlaceOnPagesDial
 const DocPropertiesDialog = lazy(() => import('./DocPropertiesDialog.jsx'));
 const PreferencesDialog = lazy(() => import('./preferences/PreferencesDialog.jsx'));
 const NewDocDialog = lazy(() => import('./dialogs/NewDocDialog.jsx'));
-const AccountDialog = lazy(() => import('./dialogs/AccountDialog.jsx'));
 const InsertPageDialog = lazy(() => import('./dialogs/InsertPageDialog.jsx'));
 const DeletePagesDialog = lazy(() => import('./dialogs/DeletePagesDialog.jsx'));
 const PagePropertiesDialog = lazy(() => import('./dialogs/PagePropertiesDialog.jsx'));
@@ -172,7 +171,6 @@ const DIALOG_MAP = {
   'message': MessageDialog,
   'about': AboutDialog,
   'whats-new': WhatsNewDialog,
-  'account': AccountDialog,
   'virus-scanner-notice': VirusScannerDialog,
   'shortcuts': ShortcutsDialog,
   'extensions': ExtensionsDialog,
