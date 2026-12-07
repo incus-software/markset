@@ -23,6 +23,7 @@ import PlaceOnPagesDialog from '../../../markset/place-on-pages/PlaceOnPagesDial
 const DocPropertiesDialog = lazy(() => import('./DocPropertiesDialog.jsx'));
 const PreferencesDialog = lazy(() => import('./preferences/PreferencesDialog.jsx'));
 const NewDocDialog = lazy(() => import('./dialogs/NewDocDialog.jsx'));
+const AccountDialog = lazy(() => import('./dialogs/AccountDialog.jsx'));
 const InsertPageDialog = lazy(() => import('./dialogs/InsertPageDialog.jsx'));
 const DeletePagesDialog = lazy(() => import('./dialogs/DeletePagesDialog.jsx'));
 const PagePropertiesDialog = lazy(() => import('./dialogs/PagePropertiesDialog.jsx'));
@@ -47,6 +48,7 @@ const StampTemplatesDialog = lazy(() => import('./dialogs/StampTemplatesDialog.j
 const DynamicStampFieldsDialog = lazy(() => import('./dialogs/DynamicStampFieldsDialog.jsx'));
 const CalibrationDialog = lazy(() => import('./dialogs/CalibrationDialog.jsx'));
 const ScaleCheckDialog = lazy(() => import('./dialogs/ScaleCheckDialog.jsx'));
+const CoordOriginDialog = lazy(() => import('./dialogs/CoordOriginDialog.jsx'));
 const ScaleDialog = lazy(() => import('./dialogs/ScaleDialog.jsx'));
 const CropMarginsDialog = lazy(() => import('./dialogs/CropMarginsDialog.jsx'));
 const StraightenDialog = lazy(() => import('./dialogs/StraightenDialog.jsx'));
@@ -151,6 +153,7 @@ const DIALOG_MAP = {
   'dynamic-stamp-fields': DynamicStampFieldsDialog,
   'calibration': CalibrationDialog,
   'scale-check': ScaleCheckDialog,
+  'coord-origin': CoordOriginDialog,
   'scale': ScaleDialog,
   'crop-margins': CropMarginsDialog,
   'straighten-page': StraightenDialog,
@@ -169,6 +172,7 @@ const DIALOG_MAP = {
   'message': MessageDialog,
   'about': AboutDialog,
   'whats-new': WhatsNewDialog,
+  'account': AccountDialog,
   'virus-scanner-notice': VirusScannerDialog,
   'shortcuts': ShortcutsDialog,
   'extensions': ExtensionsDialog,

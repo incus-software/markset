@@ -17,10 +17,8 @@ export function getDialogs() {
   return dialogs();
 }
 
-/**
- * A message with OK. `action` (Markset) adds one button before OK, e.g.
- * { label: 'Visit usemarkset.com', onClick }: the dialog closes, then onClick runs.
- */
-export function showMessage(message, title, { action } = {}) {
-  openDialog('message', { message, title, action });
+// `opties.preferenceKey`: de melding krijgt een vinkje "niet meer tonen" dat
+// die voorkeur uitzet (#1317).
+export function showMessage(message, title, opties) {
+  openDialog('message', { ...(opties || {}), message, title });
 }

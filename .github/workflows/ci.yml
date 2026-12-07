@@ -115,13 +115,39 @@ jobs:
           node scripts/test-pdfjs-zoom-browser.mjs
           node scripts/test-annotation-dates-browser.mjs
 
+      - name: Test PDF-only Thin Lines (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-pdf-only-thin-lines-browser.mjs
+      - name: Test thumbnail column preference (Linux)
+        run: node scripts/test-thumbnail-columns-browser.mjs
+      - name: Test PDF content visibility (Linux)
+        run: node scripts/test-content-view-browser.mjs
+
       - name: Test embedded PDF scale override (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-pdf-scale-override-browser.mjs
 
       - name: Test pdf-lib XRef rejection and save recovery (Linux)
         if: matrix.platform == 'ubuntu-22.04'
-        run: node scripts/pdf-lib-xref-browser.mjs
+        run: |
+          node scripts/pdf-lib-xref-browser.mjs
+          node scripts/test-classic-xref-browser.mjs
+
+      - name: Test drawing toolbar recovery (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-drawing-toolbar-browser.mjs
+
+      - name: Check startup bundle budget after building (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          npx vite build
+          node --test scripts/bundel-grootte.test.mjs
+
+      - name: Test first lazy save and tab switching (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          node scripts/test-lazy-save-browser.mjs
+          node scripts/test-lazy-save-browser.mjs --vite-query
 
       - name: Test textbox colour and defaults (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -135,6 +161,12 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-mcp-perimeter-browser.mjs
 
+      - name: Test quantities area reload and unit formatting (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-quantities-area-browser.mjs
+      - name: Test quantities configuration files (Linux)
+        run: node scripts/test-quantities-config-browser.mjs
+
       - name: Test MCP document screenshot in both views (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-mcp-screenshot-browser.mjs
@@ -147,14 +179,28 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-merge-pdfs-browser.mjs
 
+      - name: Test resizing pages with margins through the Resize dialog (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-resize-margins-browser.mjs
+
       - name: Test parametric symbol picker (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-parametric-picker-browser.mjs
+
+      - name: Test comb field layout and validation (Linux)
+        if: runner.os == 'Linux'
+        working-directory: open-pdf-studio
+        run: node scripts/test-comb-fields-browser.mjs
 
       - name: Test PDF link views and delayed navigation (Linux)
         if: runner.os == 'Linux'
         working-directory: open-pdf-studio
         run: node scripts/test-link-view-browser.mjs
+
+      - name: Test internal link destination marks (Linux)
+        if: runner.os == 'Linux'
+        working-directory: open-pdf-studio
+        run: node scripts/test-link-target-marks-browser.mjs
 
       - name: Test Space pan and Ctrl-wheel zoom (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -180,6 +226,13 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-bezier-editing-browser.mjs
 
+      # Doors and windows hosted by their wall (#1229), in the real app: place
+      # with the ribbon tool, drag along the wall, move, rotate and shorten the
+      # wall, delete either side, undo, save and reopen.
+      - name: Test doors and windows hosted by their wall (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-hosted-openings-browser.mjs
+
       - name: Test compare wheel isolation (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-compare-wheel-browser.mjs
@@ -188,9 +241,31 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-tab-view-mode-browser.mjs
 
+      - name: Test last view on reopen (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-last-view-browser.mjs
+
+      - name: Test right mouse button pan preference (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-right-button-pan-browser.mjs
+
+      - name: Test polyline angle snap, read-only notice and status bar full screen (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-round-notes-snap-browser.mjs
+
+      - name: Test status bar zoom buttons and the mouse wheel setting (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-round31-browser.mjs
+
       - name: Text highlight blending regression
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-highlight-blending-browser.mjs
+
+      - name: Test RTL currency consumers (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-bidi-currency-browser.mjs
+      - name: Test crop margins coordinates (Linux)
+        run: node scripts/test-crop-margins-browser.mjs
 
       - name: Test deleted comment popup lifecycle (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -406,11 +481,13 @@ jobs:
   # annoteren en opslaan in headless Chromium, met nul overtredingen. Los van
   # de desktop-builds; lokaal: npm run test:hosted-csp.
   flatpak-lint:
-    # Flathub readiness (#389): validates the desktop file and the metainfo and
-    # lints the manifest as it would be submitted (flatpak-builder-lint). Runs
+    # Flathub readiness (#389): validate the metadata and manifest, then build
+    # the local checkout in the same sandbox as a release. Lint alone misses
+    # local source path errors because it checks the Git-based submission. Runs
     # only when the Flatpak changes or the lockfiles its offline sources are
     # generated from (flatpak/**, Cargo.lock, package-lock.json).
     runs-on: ubuntu-24.04
+    timeout-minutes: 150
 
     steps:
       - uses: actions/checkout@v6
@@ -454,7 +531,22 @@ jobs:
 
       - name: Validate and lint the Flatpak
         if: steps.changes.outputs.flatpak == 'true'
-        run: bash flatpak/ci-check.sh lint
+        run: |
+          node --test open-pdf-studio/scripts/flatpak-flathub.test.mjs
+          bash flatpak/ci-check.sh lint
+
+      - name: Build the Flatpak offline and lint the build
+        if: steps.changes.outputs.flatpak == 'true'
+        run: dbus-run-session -- bash flatpak/ci-check.sh build
+
+      - name: Upload the Flatpak bundle
+        if: steps.changes.outputs.flatpak == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-pdf-studio-flatpak-check
+          path: org.openaec.OpenPdfStudio.flatpak
+          if-no-files-found: error
+          retention-days: 7
 
   hosted-csp:
     # Vast op 24.04: Playwright 1.59 kent het nieuwere ubuntu-latest (26.04) niet.
@@ -485,6 +577,9 @@ jobs:
 
       - name: Central PDF snapshot and PDF/XFDF export
         run: node scripts/test-central-review-pdf-browser.mjs
+      - name: Test live central review in two PDF tabs
+        working-directory: open-pdf-studio
+        run: node scripts/test-central-review-live-browser.mjs
 
   # De Python-bibliotheek (#518): de gegenereerde laag loopt gelijk met
   # mcp-stdio/tools.json, de tests (tegen een nep-MCP-server, zonder app) slagen

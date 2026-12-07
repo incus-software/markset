@@ -1,3 +1,6 @@
+import { leaderAnchor } from './linked-leaders.js';
+import { telSchaal } from './telling.js';
+import { geometricLinePaths } from './geometric-line-styles.js';
 import { state, getActiveDocument } from '../core/state.js';
 import { annotationCtx } from '../ui/dom-elements.js';
 import { distanceToLine, isPointNearRect, isPointNearEllipse } from '../utils/math.js';
@@ -178,7 +181,7 @@ function getAnnotationCenterAndSize(ann) {
       };
     case 'count':
       // Telelement: marker gecentreerd op (x, y), vaste maat.
-      return { centerX: ann.x, centerY: ann.y, width: 22, height: 22 };
+      return { centerX: ann.x, centerY: ann.y, width: 22 * telSchaal(ann), height: 22 * telSchaal(ann) };
     default: {
       const typeHandler = getAnnotationType(ann.type);
       if (typeHandler && typeHandler.getBounds) {
@@ -236,6 +239,21 @@ function raakInLijst(annotations, x, y, pageNum) {
     // dus nooit; je bereikt haar via haar ruimtetag (ruimte-koppeling.js).
     if (raakbaarBijKlik(ann) === false) continue;
 
+    const patternPaths = geometricLinePaths(ann);
+    if (patternPaths) {
+      for (const path of patternPaths) for (let j = 1; j < path.length; j++) {
+        if (distanceToLine(x, y, path[j - 1].x, path[j - 1].y, path[j].x, path[j].y) < tol) return ann;
+      }
+      continue;
+    }
+    if ((ann.type === 'callout' || ann.type === 'textbox') && ann.leaders?.length) {
+      const hitTolerance = Math.max(4 / scale, tol);
+      for (const leader of ann.leaders) {
+        const anchor = leaderAnchor(ann, leader);
+        if (distanceToLine(x, y, anchor.x, anchor.y, leader.kneeX, leader.kneeY) < hitTolerance ||
+            distanceToLine(x, y, leader.kneeX, leader.kneeY, leader.tipX, leader.tipY) < hitTolerance) return ann;
+      }
+    }
     switch (ann.type) {
       case 'draw':
         // Check if point is near the path
@@ -419,7 +437,7 @@ function raakInLijst(annotations, x, y, pageNum) {
       case 'count': {
         // Telelement: cirkelmarker (straal 9) of symbool (22 pt) rond (x, y).
         const dcx = x - ann.x, dcy = y - ann.y;
-        if (Math.sqrt(dcx * dcx + dcy * dcy) <= 11 + tol / 2) return ann;
+        if (Math.sqrt(dcx * dcx + dcy * dcy) <= 11 * telSchaal(ann) + tol / 2) return ann;
         break;
       }
       case 'comment':
@@ -446,27 +464,6 @@ function raakInLijst(annotations, x, y, pageNum) {
         const tbCenter = { x: ann.x + tbWidth / 2, y: ann.y + tbHeight / 2 };
         const tbLocal = transformPointByInverseRotation(x, y, tbCenter.x, tbCenter.y, ann.rotation);
         if (tbLocal.x >= ann.x && tbLocal.x <= ann.x + tbWidth && tbLocal.y >= ann.y && tbLocal.y <= ann.y + tbHeight) return ann;
-        // Leader segment hit-test: cursor within ~4 px of any anchor->knee->tip line
-        if (Array.isArray(ann.leaders) && ann.leaders.length > 0) {
-          const ldrTol = Math.max(4 / scale, tol);
-          const bw = tbWidth, bh = tbHeight;
-          for (const l of ann.leaders) {
-            // Pick anchor side using same logic as renderer
-            const cs = [
-              { x: ann.x + bw / 2, y: ann.y },
-              { x: ann.x + bw,     y: ann.y + bh / 2 },
-              { x: ann.x + bw / 2, y: ann.y + bh },
-              { x: ann.x,          y: ann.y + bh / 2 },
-            ];
-            let aBest = cs[0], bestD = Infinity;
-            for (const c of cs) {
-              const d = (c.x - l.kneeX) * (c.x - l.kneeX) + (c.y - l.kneeY) * (c.y - l.kneeY);
-              if (d < bestD) { bestD = d; aBest = c; }
-            }
-            if (distanceToLine(x, y, aBest.x, aBest.y, l.kneeX, l.kneeY) < ldrTol) return ann;
-            if (distanceToLine(x, y, l.kneeX, l.kneeY, l.tipX, l.tipY) < ldrTol) return ann;
-          }
-        }
         break;
       case 'callout':
         const coWidth = ann.width || 150;
@@ -720,6 +717,9 @@ function raakInLijst(annotations, x, y, pageNum) {
 
 // Check if point is inside annotation (for moving)
 export function isPointInsideAnnotation(x, y, annotation) {
+  const patternPaths = geometricLinePaths(annotation);
+  if (patternPaths) return patternPaths.some(path => path.some((p, i) => i > 0
+    && distanceToLine(x, y, path[i - 1].x, path[i - 1].y, p.x, p.y) < 15));
   // For shapes that support rotation, transform the point first
   const sizeInfo = getAnnotationCenterAndSize(annotation);
   let localX = x, localY = y;
@@ -790,7 +790,7 @@ export function isPointInsideAnnotation(x, y, annotation) {
 
     case 'count': {
       const dcx = x - annotation.x, dcy = y - annotation.y;
-      return Math.sqrt(dcx * dcx + dcy * dcy) <= 11;
+      return Math.sqrt(dcx * dcx + dcy * dcy) <= 11 * telSchaal(annotation);
     }
     case 'comment':
     case 'fileAttachment':

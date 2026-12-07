@@ -1,3 +1,4 @@
+import { inkPathFromStrokes } from '../../annotations/ink-strokes.js';
 import { isShxTextAnnotation } from '../shx-text.js';
 import { state, imageCache } from '../../core/state.js';
 import { imperialOr } from '../../../markset/us-units.js'; // Markset
@@ -31,12 +32,12 @@ import { ensureSysteemType, getSysteemTypeById } from '../../annotations/systeem
 import { computeTextboxContentHeight } from '../../annotations/rendering/shapes.js';
 import { pasRegelafstandAanDoos } from '../../annotations/rendering/textbox-layout.js';
 import { maatVanGedraaideVorm } from './gedraaide-vorm-maat.js';
-import { tekstvakRotatie, tekstvakMaat } from './tekstvak-rotatie.js';
+import { tekstvakRotatie, tekstvakMaat, rectBinnenRd } from './tekstvak-rotatie.js';
 import { onzichtbaarVlakUitExtra, randloosUitExtra } from './geen-rand.js';
 import { opmerkingUitAnnot, zonderDubbeleOpmerking } from './annotatie-opmerking.js';
 import { zetLaagUitBestand } from './annotatie-laag.js';
 import { extraVoorAnnotatie } from './extra-sleutel.js';
-import { plattegrondUitExtra } from './plattegrond-meta.js';
+import { plattegrondUitExtra, wandOpeningenUitExtra } from './plattegrond-meta.js';
 import { viewportRectangle } from '../pdfjs-record.js';
 import {
   maatlijnUitBestand, lijnBreedteUitBestand, pijlKopVullingUitBestand, meetlijnKoppenUitBestand,
@@ -52,6 +53,7 @@ import { hasAnnotationType } from '../../plugins/annotation-type-registry.js'; /
 import { algemeneEigenschappen } from './annotatie-algemeen.js';
 import { ontdraaiVorm } from '../saver/vorm-draaiing.js';
 import { krommenUitPdf } from '../curve-pdf.js';
+import { splineAlsPolylijn } from '../../annotations/spline-krommen.js';
 import { rotateCurves } from '../../annotations/curve-path.js';
 import { bijlageIcoonUitPdf } from '../../annotations/bijlage-iconen.js';
 import { bijlageBron } from '../bijlage-annotatie.js';
@@ -684,6 +686,8 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
             isolatieType: extraColors.opsIsolatieType || undefined,
             // Join per uiteinde uit (#476); zonder sleutel geen velden.
             ...wandJoinUitExtra(extraColors),
+            // Gehoste openingen (#1229); zonder sleutel geen veld.
+            ...wandOpeningenUitExtra(extraColors),
             // Explicit category wins; older files without it are IfcWall.
             ifcCategory: extraColors.opsIfcCategory || ifcCategoryForAnnotationType('wall'),
             color: colorArrayToHex(annot.color, '#000000'),
@@ -760,22 +764,24 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
     case 'Ink':
       // Freehand drawing
       if (annot.inkLists && annot.inkLists.length > 0) {
-        const path = [];
-        const inkList = annot.inkLists[0];
-        for (let i = 0; i < inkList.length; i += 2) {
-          const [ipx, ipy] = convertPoint(inkList[i], inkList[i + 1]);
-          path.push({ x: ipx, y: ipy });
-        }
+        const strokes = annot.inkLists.map(list => {
+          const points = [];
+          for (let i = 0; i + 1 < list.length; i += 2) {
+            const [x, y] = convertPoint(list[i], list[i + 1]);
+            points.push({ x, y });
+          }
+          return points;
+        });
         return createAnnotation({
           ...baseProps,
           type: 'draw',
-          path: path,
+          ...inkPathFromStrokes(strokes),
           color: colorArrayToHex(annot.color, '#000000'),
           strokeColor: colorArrayToHex(annot.color, '#000000'),
           lineWidth: extraColors.borderWidth ?? annot.borderStyle?.width ?? 2,
           borderStyle: mapBorderStyle(annot, extraColors),
           // Drukgevoelige inkt (#385): alleen als de druk bij de punten past.
-          ...inktUitBestand(extraColors, path.length),
+          ...inktUitBestand(extraColors, strokes[0].length),
         });
       }
       break;
@@ -799,8 +805,10 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
             __textboxLeader: true,
             page: pageNum,
             irtRectKey: extraColors.irtRectKey,
+            irtId: extraColors.irtId || annot.inReplyTo,
             leader: {
               id: extraColors.opsLeaderId || (Date.now().toString(36) + Math.random().toString(36).substr(2, 6)),
+              ...(extraColors.opsLeaderAnchor && { anchorNode: extraColors.opsLeaderAnchor }),
               kneeX: plPoints[1].x,
               kneeY: plPoints[1].y,
               tipX: plPoints[plPoints.length - 1].x,
@@ -888,6 +896,12 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
               mpProps.measurePrecision = extraColors.measurePrecision;
             }
           }
+          // /Measure also carries an inherited unit. Expose its saved value in
+          // Properties, but keep measureScale unset so it still follows the page.
+          const mpMeasurement = calculatePerimeter(plPoints, pageNum, extraColors);
+          mpProps.measureUnit = mpMeasurement.unit;
+          mpProps.measureValue = mpMeasurement.value;
+          mpProps.measurePixels = mpMeasurement.pixels;
           if (extraColors.opsPrecision != null) mpProps.measurePrecision = extraColors.opsPrecision;
           // Diepte (#311) en andere eigen sleutels van een maat.
           Object.assign(mpProps, plattegrondUitExtra(extraColors, convertPoint));
@@ -925,7 +939,9 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
             const [sx, sy] = convertPoint(extraColors.opsPoints[i], extraColors.opsPoints[i + 1]);
             splineControlPts.push({ x: sx, y: sy });
           }
-          return createAnnotation({
+          // Een opgeslagen spline komt terug als kromme polylijn (#1321):
+          // dezelfde vorm, en bewerkbaar.
+          return createAnnotation(splineAlsPolylijn({
             ...baseProps,
             type: 'spline',
             controlPoints: splineControlPts,
@@ -933,7 +949,7 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
             strokeColor: colorArrayToHex(annot.color, '#000000'),
             lineWidth: extraColors.borderWidth ?? annot.borderStyle?.width ?? 1,
             borderStyle: mapBorderStyle(annot, extraColors),
-          });
+          }));
         }
 
         // Boog (#619): de saver schrijft /Vertices als benadering en de echte
@@ -1199,11 +1215,20 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           // Een eigen meetvlak rekent in de lengte-eenheid van /X; /A staat
           // daar in de eenheid van het label (mm → m², dimension-measure.js).
           const maEigenSchaal = extraColors.measureScale && !extraColors.opsScaleInherited;
-          const maSchaal = maEigenSchaal
+          const maGelezenSchaal = extraColors.measureScale
             ? vlakSchaalUitMeasure(extraColors.measureScale, extraColors.measureUnit,
               extraColors.opsSubtype === 'measureArea' && extraColors.measureUnit
                 ? `${extraColors.measureUnit}²` : extraColors.measureAreaUnit)
             : null;
+          const maSchaal = maEigenSchaal ? maGelezenSchaal : null;
+          // Ook met opgeslagen tekst hebben hoeveelheden de numerieke waarde
+          // nodig (#1287). /Measure bewaart de schaal op deze plek, ook als de
+          // pagina/het schaalgebied pas later laadt. Een geërfde schaal wordt
+          // daarbij geen eigen schaal: latere kalibratie blijft mogelijk.
+          const maArea = calculateArea(polyPoints, maHoles || undefined, pageNum);
+          const maMeting = maGelezenSchaal?.measureScale > 0
+            ? { value: maArea.pixels * maGelezenSchaal.measureScale ** 2, unit: maGelezenSchaal.measureUnit }
+            : maArea;
           // Weergave-eenheid van de oppervlakte (#1129): de eigen sleutel van
           // de app (OPS_AreaUnit), anders /A van een ander programma als dat
           // een eenheid van alleen oppervlakte is (schaal in voet, /A in acres).
@@ -1213,11 +1238,7 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           if (!maText) {
             // Zonder opgeslagen tekst zelf rekenen - inclusief de extra ringen,
             // anders staat er de oppervlakte van alleen de buitenring (#457).
-            const area = calculateArea(polyPoints, maHoles || undefined, pageNum);
-            const s = maSchaal?.measureScale;
-            maText = vlakTekst({ measureAreaUnit: maVlakEenheid }, s > 0
-              ? { value: area.pixels * s * s, unit: maSchaal.measureUnit }
-              : area);
+            maText = vlakTekst({ measureAreaUnit: maVlakEenheid }, maMeting);
           }
           const maProps = {
             ...baseProps,
@@ -1229,6 +1250,8 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
             lineWidth: extraColors.borderWidth ?? annot.borderStyle?.width ?? 1,
             borderStyle: mapBorderStyle(annot, extraColors),
             measureText: maText,
+            measureValue: maMeting.value,
+            measureUnit: maMeting.unit,
             // Arcering terug uit de eigen sleutels; zonder dit verliest een
             // gearceerd meetvlak zijn arcering bij de volgende save.
             ...hatchUitExtra(extraColors),
@@ -1259,7 +1282,9 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
         // (read from /BE in color-extraction.js) so it still renders as a
         // cloud instead of a plain straight-edged polygon. Square already
         // does this same borderCloudy fallback above.
+        // Een eigen veelhoek met wolkrand (#1334) blijft een veelhoek.
         const polyType = extraColors.opsSubtype === 'cloudPolyline' ? 'cloudPolyline'
+                       : extraColors.opsSubtype === 'polygon' ? 'polygon'
                        : extraColors.opsSubtype === 'cloud' ? 'cloud'
                        : extraColors.borderCloudy ? 'cloud'
                        : 'polygon';
@@ -1311,6 +1336,8 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           lineWidth: extraColors.borderWidth ?? annot.borderStyle?.width ?? 2,
           borderStyle: mapBorderStyle(annot, extraColors),
           ...(extraColors.cloudIntensity !== undefined ? { cloudIntensity: extraColors.cloudIntensity } : {}),
+          ...(polyType === 'polygon' && extraColors.borderCloudy ? { borderEffect: 'cloudy' } : {}),
+          ...(extraColors.opsCloudArc ? { cloudArcSize: extraColors.opsCloudArc } : {}),
           ...(polyRotatie ? { rotation: polyRotatie } : {}),
         };
         Object.assign(polyProps, randloosUitExtra(extraColors)); // zonder rand (#431)
@@ -1467,6 +1494,9 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
         appearanceTekst,
         contents: annot.contentsObj?.str || annot.contents || '',
       });
+      if (!text.trim() && annot.richText?.str) {
+        text = annot.richText.str.trimEnd();
+      }
       // Inline opmaak uit /RC: alleen als de platte tekst (op witruimte na)
       // overeenkomt met Contents — anders zijn de runs niet te vertrouwen.
       let textRuns;
@@ -1501,7 +1531,10 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       // annot.backgroundColor — pdf.js reports a default WHITE there, which
       // would turn a transparent textbox into an opaque white box that hides
       // whatever is behind it. No /C ⇒ no fill (transparent).
-      const bgColor = extraColors.cColor || null;
+      // No /C, but the appearance of ANOTHER program fills its box (#1348):
+      // that is the background every other viewer shows. Not for our own
+      // files (/OPS_Rotation): those write /C whenever there is a fill.
+      const bgColor = extraColors.cColor || (!extraColors.opsRotationKey ? extraColors.apFillColor : null) || null;
 
       // Randstijl zoals bij de andere vormen: het streeppatroon /BS /D
       // onderscheidt gestippeld ([2 4]) van gestreept ([3 4]); alleen /S /D
@@ -1525,13 +1558,17 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       });
       // pdf.js doesn't expose calloutLine; use pdf-lib extracted CL from extraColors
       const calloutLine = extraColors.calloutLine || annot.calloutLine;
-      const isCallout = calloutLine && calloutLine.length >= 4;
+      const intent = extraColors.intent || annot.it;
+      const isCallout = intent === 'FreeTextCallout' && calloutLine?.length >= 4;
 
       // Rotation-aware viewport rect — its width/height already account for the
       // page /Rotate (they SWAP vs the raw PDF Rect on 90/270 pages).
-      const ftRectVp = convertRect(annot.rect);
+      // Wolkrand (#1342): de /Rect van een tekstvak bevat ook de bogen; /RD
+      // zegt hoeveel, het vak ligt daarbinnen (een callout leest /RD hieronder).
+      const ftRect = !isCallout && extraColors.borderCloudy ? rectBinnenRd(annot.rect, extraColors.rectDiff) : annot.rect;
+      const ftRectVp = convertRect(ftRect);
       // De /Rect van een callout bevat ook de aanhaallijn (zie tekstvakMaat).
-      const ftMaat = tekstvakMaat({ rotatie: ftRotation, extra: extraColors, rect, rectVp: ftRectVp, callout: !!isCallout });
+      const ftMaat = tekstvakMaat({ rotatie: ftRotation, extra: extraColors, rect: ftRect, rectVp: ftRectVp, callout: !!isCallout });
       const ftWidth = ftMaat.width;
       let ftHeight = ftMaat.height;
       // Position: center of the Rect (bounding box center = rotated textbox center)
@@ -1625,7 +1662,8 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           ...(extraColors.opsHeadSize > 0 ? { headSize: extraColors.opsHeadSize } : {}),
           ...(extraColors.borderCloudy ? {
             borderEffect: 'cloudy',
-            ...(extraColors.cloudIntensity !== undefined ? { cloudIntensity: extraColors.cloudIntensity } : {})
+            ...(extraColors.cloudIntensity !== undefined ? { cloudIntensity: extraColors.cloudIntensity } : {}),
+            ...(extraColors.opsCloudArc ? { cloudArcSize: extraColors.opsCloudArc } : {}),
           } : {}),
           ...zonderRand,
         });
@@ -1638,7 +1676,7 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       // verschil in de tekstmeting liet hem anders naar twee regels groeien.
       // De specificatie spelt de waarde FreeTextTypeWriter, veel producers
       // FreeTextTypewriter: beide tellen.
-      const typemachine = /^FreeTextTypewriter$/i.test(annot.it || extraColors.intent || '');
+      const typemachine = /^FreeTextTypewriter$/i.test(intent || '');
 
       // Same grow-to-fit as the callout branch above: don't silently drop
       // lines other editors show in full just because the authored Rect is tight.
@@ -1685,7 +1723,9 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
         ...(typemachine ? { noWrap: true } : {}),
         ...(extraColors.borderCloudy ? {
           borderEffect: 'cloudy',
-          ...(extraColors.cloudIntensity !== undefined ? { cloudIntensity: extraColors.cloudIntensity } : {})
+          ...(extraColors.cloudIntensity !== undefined ? { cloudIntensity: extraColors.cloudIntensity } : {}),
+          // Eigen booggrootte (#1342).
+          ...(extraColors.opsCloudArc ? { cloudArcSize: extraColors.opsCloudArc } : {}),
         } : {}),
         ...zonderRand,
       });

@@ -77,6 +77,10 @@
     "lineWidth": "Ширина лінії",
     "borderWidth": "Ширина рамки",
     "borderStyle": "Стиль рамки",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "Хрестик",
     "crossHint": "Малює хрест усередині прямокутника, кола чи еліпса (напр. для прорізу)",
     "lineContinue": "Продовжувати (ланцюг ліній)",
@@ -175,6 +179,8 @@
     "iconTag": "Ярлик"
   },
   "stylePresets": {
+    "stylePainter": "Пензель стилю",
+    "stylePainterHint": "Наведіть вказівник на анотації, щоб застосувати скопійований стиль. Esc або права кнопка миші вимикає пензель.",
     "label": "Стиль лінії",
     "applyPlaceholder": "Застосувати стиль…",
     "noPresets": "Немає збережених стилів",
@@ -441,11 +447,13 @@
     "portfolio": "PDF-портфоліо",
     "recognizeForm": "Розпізнати поля форми",
     "toolSets": "Набори інструментів",
+    "stamps": "Штампи",
     "layersSetDefault": "Зробити типовим",
     "layersSetDefaultTitle": "Зберегти поточну видимість шарів як типовий стан документа. Його буде записано у файл під час наступного збереження.",
     "layersDefaultPending": "Стане типовим під час збереження",
     "layerLocked": "Заблокований шар: його не можна ввімкнути чи вимкнути",
-    "layerRadioGroup": "Група вибору: увімкнення цього шару вимикає інші шари групи"
+    "layerRadioGroup": "Група вибору: увімкнення цього шару вимикає інші шари групи",
+    "thumbnailColumns": "Стовпці мініатюр"
   },
   "scaleBar": {
     "title": "Масштабна лінійка",
@@ -598,6 +606,12 @@
     "joinHint": "Вимкнено: цей кінець стіни ніколи не з'єднується під кутом, Т-подібно чи з обрізанням по іншій стіні; він залишається прямим там, де намальований.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "Таблиця обсягів",
       "builtinText": "Текст",
       "rebarPosition": "Арматурний стрижень"
-    }
+    },
+    "configImportFailed": "Не вдалося імпортувати налаштування кількостей. Виберіть дійсний підтримуваний файл конфігурації.",
+    "configExportFailed": "Не вдалося експортувати налаштування кількостей."
   },
   "parametricSymbol": {
     "defaultTitle": "Параметричний символ",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "Огорожа (коло)",
+    "fence-square": "Огорожа (квадрат)",
+    "gas": "Газ",
+    "hot-water": "Гаряча вода",
+    "zigzag": "Зигзаг",
+    "insulation": "Ізоляція",
+    "double": "Подвійна",
+    "tracks": "Рейки",
+    "road": "Дорога"
   }
 }

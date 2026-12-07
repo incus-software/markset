@@ -75,6 +75,10 @@
     "fillOpacity": "Opacidade do preenchimento",
     "strokeOpacity": "Opacidade do traço",
     "borderStyle": "Estilo da borda",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "Cruz",
     "crossHint": "Desenha uma cruz dentro do retângulo, círculo ou elipse (ex. uma abertura)",
     "lineContinue": "Continuar (linhas encadeadas)",
@@ -175,6 +179,8 @@
     "iconTag": "Etiqueta"
   },
   "stylePresets": {
+    "stylePainter": "Pincel de estilo",
+    "stylePainterHint": "Passe sobre as anotações para aplicar o estilo copiado. Esc ou clique direito encerra o pincel.",
     "label": "Estilo de linha",
     "applyPlaceholder": "Aplicar estilo…",
     "noPresets": "Nenhum estilo salvo",
@@ -441,11 +447,13 @@
     "portfolio": "Portfólio PDF",
     "recognizeForm": "Reconhecer campos de formulário",
     "toolSets": "Conjuntos de ferramentas",
+    "stamps": "Carimbos",
     "layersSetDefault": "Definir como padrão",
     "layersSetDefaultTitle": "Guardar a visibilidade atual das camadas como estado padrão do documento. É gravada no arquivo na próxima vez que salvar.",
     "layersDefaultPending": "Será o padrão ao salvar",
     "layerLocked": "Camada bloqueada: não pode ser ativada nem desativada",
-    "layerRadioGroup": "Grupo de escolha: ativar esta camada desativa as outras camadas do grupo"
+    "layerRadioGroup": "Grupo de escolha: ativar esta camada desativa as outras camadas do grupo",
+    "thumbnailColumns": "Colunas de miniaturas"
   },
   "scaleBar": {
     "title": "Barra de escala",
@@ -598,6 +606,12 @@
     "joinHint": "Desligado: esta extremidade da parede nunca é cortada em meia-esquadria, unida em T ou aparada contra outra parede; ela mantém uma extremidade reta onde foi desenhada.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "Tabela de quantitativos",
       "builtinText": "Texto",
       "rebarPosition": "Barra de armadura"
-    }
+    },
+    "configImportFailed": "Não foi possível importar as configurações de quantidades. Escolha um arquivo de configuração válido e compatível.",
+    "configExportFailed": "Não foi possível exportar as configurações de quantidades."
   },
   "parametricSymbol": {
     "defaultTitle": "Símbolo paramétrico",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Repor a ordem das secções",
     "dragHint": "Clique para recolher ou expandir. Arraste para mover a secção (ou Alt+Cima/Baixo)."
+  },
+  "linePatterns": {
+    "fence-circle": "Cerca (círculo)",
+    "fence-square": "Cerca (quadrado)",
+    "gas": "Gás",
+    "hot-water": "Água quente",
+    "zigzag": "Ziguezague",
+    "insulation": "Isolamento",
+    "double": "Dupla",
+    "tracks": "Trilhos",
+    "road": "Estrada"
   }
 }

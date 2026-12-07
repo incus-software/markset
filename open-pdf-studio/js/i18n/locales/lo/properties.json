@@ -53,6 +53,10 @@
     "lineWidth": "ຄວາມໜາເສັ້ນ",
     "borderWidth": "ຄວາມກວ້າງຂອບ",
     "borderStyle": "ຮູບແບບຂອບ",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "ກາກະບາດ",
     "crossHint": "ແຕ້ມຮູບກາກະບາດພາຍໃນຮູບສີ່ແຈສາກ, ວົງມົນ ຫຼື ຮູບໄຂ່ (ເຊັ່ນ: ຊ່ອງເປີດ)",
     "lineContinue": "ຕໍ່ເນື່ອງ (ເສັ້ນຕໍ່ເນື່ອງ)",
@@ -151,6 +155,8 @@
     "iconTag": "ປ້າຍ"
   },
   "stylePresets": {
+    "stylePainter": "ແປງຮູບແບບ",
+    "stylePainterHint": "ເລື່ອນຕົວຊີ້ເທິງຄຳອະທິບາຍເພື່ອໃຊ້ຮູບແບບທີ່ຄັດລອກ. ກົດ Esc ຫຼືຄລິກຂວາເພື່ອຢຸດ.",
     "label": "ຮູບແບບເສັ້ນ",
     "applyPlaceholder": "ນຳໃຊ້ຮູບແບບ…",
     "noPresets": "ບໍ່ມີຮູບແບບທີ່ບັນທຶກໄວ້",
@@ -484,11 +490,13 @@
     "portfolio": "ແຟ້ມສະສົມ PDF",
     "recognizeForm": "ຮັບຮູ້ຊ່ອງຟອມ",
     "toolSets": "ຊຸດເຄື່ອງມື",
+    "stamps": "ຕາປະທັບ",
     "layersSetDefault": "ຕັ້ງເປັນຄ່າເລີ່ມຕົ້ນ",
     "layersSetDefaultTitle": "ເກັບການສະແດງຊັ້ນປັດຈຸບັນເປັນສະຖານະເລີ່ມຕົ້ນຂອງເອກະສານ. ມັນຈະຖືກຂຽນລົງໄຟລ໌ເມື່ອບັນທຶກຄັ້ງຕໍ່ໄປ.",
     "layersDefaultPending": "ຈະເປັນຄ່າເລີ່ມຕົ້ນເມື່ອບັນທຶກ",
     "layerLocked": "ຊັ້ນທີ່ລັອກ: ບໍ່ສາມາດເປີດ ຫຼື ປິດໄດ້",
-    "layerRadioGroup": "ກຸ່ມທາງເລືອກ: ການເປີດຊັ້ນນີ້ຈະປິດຊັ້ນອື່ນໃນກຸ່ມ"
+    "layerRadioGroup": "ກຸ່ມທາງເລືອກ: ການເປີດຊັ້ນນີ້ຈະປິດຊັ້ນອື່ນໃນກຸ່ມ",
+    "thumbnailColumns": "ຖັນຮູບຕົວຢ່າງ"
   },
   "schedules": {
     "title": "ຕາຕະລາງລາຍການ",
@@ -598,6 +606,12 @@
     "joinHint": "ປິດ: ປາຍຝານີ້ຈະບໍ່ຖືກຕັດມຸມ, ຕໍ່ເປັນຮູບໂຕ T ຫຼື ຕັດຕໍ່ກັບຝາອື່ນ; ມັນຈະຮັກສາປາຍຕັດກົງຕາມບ່ອນທີ່ແຕ້ມໄວ້.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "ຕາຕະລາງປະລິມານວັດສະດຸ",
       "builtinText": "ຂໍ້ຄວາມ",
       "rebarPosition": "ທ່ອນເຫຼັກເສີມ"
-    }
+    },
+    "configImportFailed": "ບໍ່ສາມາດນຳເຂົ້າການຕັ້ງຄ່າປະລິມານໄດ້. ເລືອກໄຟລ໌ການຕັ້ງຄ່າທີ່ຖືກຕ້ອງແລະຮອງຮັບ.",
+    "configExportFailed": "ບໍ່ສາມາດສົ່ງອອກການຕັ້ງຄ່າປະລິມານໄດ້."
   },
   "parametricSymbol": {
     "defaultTitle": "ສັນຍະລັກພາຣາມິເຕີ",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "ຮົ້ວ (ວົງມົນ)",
+    "fence-square": "ຮົ້ວ (ສີ່ຫຼ່ຽມ)",
+    "gas": "ກາຊ",
+    "hot-water": "ນ້ຳຮ້ອນ",
+    "zigzag": "ຊິກແຊກ",
+    "insulation": "ສະນວນ",
+    "double": "ເສັ້ນຄູ່",
+    "tracks": "ລາງລົດໄຟ",
+    "road": "ຖະໜົນ"
   }
 }

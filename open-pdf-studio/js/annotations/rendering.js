@@ -1,3 +1,11 @@
+import { syncCloudNote } from './cloud-note.js';
+import { boogRechteWolk, boogVrijeWolk, isWolkVeelhoek, buitenom } from './wolk-boog.js';
+import { veelhoekGrondvorm } from '../pdf/saver/veelhoek-grondvorm.js';
+import { leaderAnchor } from './linked-leaders.js';
+export { pickAnchorSide } from './linked-leaders.js';
+import { drawInk } from './rendering/ink.js';
+import { isKleurCel } from '../quantities/kleur-cel.js';
+import { drawGeometricLine } from './geometric-line-styles.js';
 import { tekenDocument as getActiveDocument } from './rendering/document-context.js';
 import { kaleLijst } from './kale-lijst.js';
 import { state, imageCache, getAnnotationBounds } from '../core/state.js';
@@ -13,7 +21,6 @@ import { drawPolygonShape, drawCloudShape, buildPolygonPath, buildPolygonPointsP
 import { tekstvakKnipvlak } from './rendering/textbox-layout.js';
 import { drawArrowheadOnCanvas, applyBorderStyle, drawDimensionLineEnding } from './rendering/decorations.js';
 import { catmullRomSpline } from '../tools/tools/spline-tool.js';
-import { isGladdeInkt, inktGeometrie } from './pressure-ink.js';
 import { catmullRomToBezier, splineArrowEndTangent } from './spline-arrow-geometry.js';
 import { calloutLeiderKoppen } from './callout-koppen.js';
 import { koppenVan } from '../pdf/lijnkoppen.js';
@@ -26,7 +33,7 @@ import { maatlijnVelden } from './maatlijn-geometrie.js';
 import { tagWeergaveParams } from '../plattegrond/ruimte-koppeling.js';
 import { applyHatchFill, applyHatchFillPolygon } from './rendering/hatch-patterns.js';
 import { hasCurves, tracePath } from './curve-path.js';
-import { isVreemdeTelling, tellingStraal } from './telling.js';
+import { isVreemdeTelling, tellingStraal, telSchaal } from './telling.js';
 import { drawWall } from './rendering/walls.js';
 import { tekenBijlageIcoon } from './bijlage-iconen.js';
 import { buildStavenreeks } from './stavenreeks.js';
@@ -54,7 +61,7 @@ import { drawCommentIcon } from './rendering/comment-icons.js';
 import { drawCaret, drawMarkupLines, replaceStrikeColor } from './rendering/caret.js';
 import { drawLink } from './rendering/link.js';
 import { spatialIndex, annotationBounds } from './spatial-index.js';
-import { blendCanvasWaarde, isGemengd } from './blend-modes.js';
+import { blendCanvasWaarde, effectiveBlendMode, isGemengd } from './blend-modes.js';
 
 import { tekenGemengdTegenPagina } from './rendering/mengen-tegen-pagina.js';
 import { bitmapVoor, tekenSchermPreview, bijNieuweTegel, KNIPSEL_UITVOER_FOUT, gekleurdeTegel } from './vector-snippet-preview.js';
@@ -97,13 +104,6 @@ import { scaleDisplayLabel } from './scale-presets.js';
 import { meld as meldSplit } from '../pdf/split-view/split-haken.js';
 import { schermSchaal, weergaveRotatieVan } from '../pdf/split-view/paneel-weergave.js';
 
-// Text highlights inherently multiply, including imported highlights whose
-// default /BM was omitted from the editable model. Keep that default local
-// to rendering so drawing never changes the stored annotation.
-function effectiveBlendMode(annotation) {
-  return annotation.blendMode || (annotation.type === 'textHighlight' ? 'multiply' : 'normal');
-}
-
 // Re-export everything that external code needs
 export { drawPolygonShape, drawCloudShape, buildPolygonPath, buildCloudPath } from './rendering/shapes.js';
 
@@ -137,7 +137,8 @@ function getScheduleThumb(url) {
 // Puff-maat (koorde in pt) voor wolkranden op basis van de /BE-intensiteit:
 // I<=1 = "kleine wolk", anders "grote wolk" (kalibratie op externe editors).
 function cloudPuffSize(annotation) {
-  return (annotation.cloudIntensity !== undefined && annotation.cloudIntensity <= 1) ? 9 : 15;
+  // Een eigen booggrootte (#1334) gaat voor; zie wolk-boog.js.
+  return boogRechteWolk(annotation);
 }
 export { updateQuickAccessButtons, snapToGrid } from './rendering/ui-state.js';
 
@@ -300,9 +301,8 @@ function thinLw(width) {
   const scale = (vp && vp.active && _doc?.filePath)
     ? vp.zoom
     : (schermSchaal(_doc) || 1);
-  // Lineweight display OFF ('TL'): EVERYTHING renders as a true hairline —
-  // exactly 1 screen pixel at any zoom (CAD LWDISPLAY off). Below 100 % zoom
-  // a stroke gets at least one screen pixel.
+  // PDF Thin Lines does not change annotation widths. Below 100 % zoom
+  // a stroke still gets at least one screen pixel.
   // Interaction LOD (level-of-detail): while an annotation is being dragged,
   // resized or G-transformed, redrawAnnotations() re-strokes the whole overlay
   // on EVERY pointermove. The ONLY per-frame cost that grows with line weight
@@ -318,29 +318,8 @@ function thinLw(width) {
   return weergaveLijndikte(width, {
     scherm: true,
     zoom: scale,
-    dunneLijnen: !!state.preferences?.thinLines,
     slepen: !!(state.isDragging || state.isResizing || state.gMoveMode || state.gRotateMode),
   });
-}
-
-// Pick the textbox edge whose midpoint is closest to (kx, ky).
-// Returns { x, y, side } where side is 'top'|'right'|'bottom'|'left'.
-export function pickAnchorSide(box, kx, ky) {
-  const bx = box.x, by = box.y;
-  const bw = box.width || 150, bh = box.height || 50;
-  const candidates = [
-    { side: 'top',    x: bx + bw / 2, y: by },
-    { side: 'right',  x: bx + bw,     y: by + bh / 2 },
-    { side: 'bottom', x: bx + bw / 2, y: by + bh },
-    { side: 'left',   x: bx,          y: by + bh / 2 },
-  ];
-  let best = candidates[0];
-  let bestD = Infinity;
-  for (const c of candidates) {
-    const d = (c.x - kx) * (c.x - kx) + (c.y - ky) * (c.y - ky);
-    if (d < bestD) { bestD = d; best = c; }
-  }
-  return best;
 }
 
 // Draw a single leader on a textbox: anchor (auto-picked) -> knee -> tip,
@@ -350,7 +329,7 @@ function drawTextboxLeader(ctx, annotation, leader, strokeColor, lineWidth) {
   const tipY = leader.tipY;
   const kneeX = leader.kneeX;
   const kneeY = leader.kneeY;
-  const anchor = pickAnchorSide(annotation, kneeX, kneeY);
+  const anchor = leaderAnchor(annotation, leader);
 
   ctx.save();
   ctx.strokeStyle = strokeColor;
@@ -640,47 +619,19 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
   // Alle zestien modi, met de canvasnamen (color-dodge, …) — #614.
   ctx.globalCompositeOperation = _zonderMengmodus ? 'source-over' : blendCanvasWaarde(effectiveBlendMode(annotation));
 
+  function drawLinkedLeaders() {
+    if (Array.isArray(annotation.leaders) && annotation.leaders.length > 0) {
+      const _ldrStroke = rawStrokeColor || strokeColor || '#000000';
+      const _ldrLw = thinLw(annotation.lineWidth !== undefined ? annotation.lineWidth : 1) || 1;
+      for (const leader of annotation.leaders) {
+        drawTextboxLeader(ctx, annotation, leader, _ldrStroke, _ldrLw);
+      }
+    }
+  }
+
   switch (annotation.type) {
     case 'draw':
-      ctx.strokeStyle = strokeColor;
-      // Drukgevoelige / gladde inkt (#385): gevulde omtrek bij variabele
-      // breedte, anders de gladde middellijn. De schermlijndikte (thinLw)
-      // schaalt de hele streek mee.
-      if (isGladdeInkt(annotation)) {
-        const eigen = annotation.lineWidth > 0 ? annotation.lineWidth : 0;
-        const geo = inktGeometrie(annotation, { breedteFactor: eigen ? lw / eigen : 1 });
-        if (geo.variabel) {
-          ctx.fillStyle = strokeColor;
-          ctx.beginPath();
-          for (const ring of geo.ringen) {
-            ring.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-            ctx.closePath();
-          }
-          ctx.fill('nonzero');
-        } else if (geo.punten.length > 1) {
-          applyBorderStyle(ctx, annotation.borderStyle);
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          ctx.beginPath();
-          geo.punten.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-        break;
-      }
-      applyBorderStyle(ctx, annotation.borderStyle);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      annotation.path.forEach((point, index) => {
-        if (index === 0) {
-          ctx.moveTo(point.x, point.y);
-        } else {
-          ctx.lineTo(point.x, point.y);
-        }
-      });
-      ctx.stroke();
-      ctx.setLineDash([]);
+      drawInk(ctx, annotation, strokeColor, lw);
       break;
 
     case 'highlight':
@@ -701,6 +652,7 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
 
     case 'line':
       ctx.strokeStyle = strokeColor;
+      if (drawGeometricLine(ctx, annotation)) break;
       ctx.lineCap = 'butt';
       applyBorderStyle(ctx, annotation.borderStyle);
       ctx.beginPath();
@@ -834,6 +786,8 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
     }
 
     case 'polyline':
+      ctx.strokeStyle = strokeColor;
+      if (drawGeometricLine(ctx, annotation)) break;
       if (annotation.points && annotation.points.length >= 2) {
         ctx.strokeStyle = strokeColor;
         ctx.lineCap = 'butt';
@@ -1047,8 +1001,13 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
       // Imported /Polygon annotations carry their real vertices; the
       // regular-N-gon fallback is only for polygons drawn with the shape tool.
       const polyHasPoints = Array.isArray(annotation.points) && annotation.points.length >= 3;
+      // Wolkrand (#1334): de bogen lopen langs de zijden van de veelhoek; de
+      // hoekpunten blijven wat ze zijn.
+      const wolkOmtrek = isWolkVeelhoek(annotation) ? buitenom(veelhoekGrondvorm(annotation)) : null;
       const buildPolyPath = () => {
-        if (polyHasPoints) {
+        if (wolkOmtrek && wolkOmtrek.length >= 3) {
+          buildCloudPolylinePath(ctx, wolkOmtrek, true, boogVrijeWolk(annotation));
+        } else if (polyHasPoints) {
           buildPolygonPointsPath(ctx, annotation.points, annotation.x, annotation.y, annotation.width, annotation.height, annotation.curves);
         } else {
           buildPolygonPath(ctx, annotation.x, annotation.y, annotation.width, annotation.height, annotation.sides || 6);
@@ -1093,20 +1052,23 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
       metVulDekking(ctx, vormVulAlfa, () => {
         // Fill if fillColor is set
         if (annotation.fillColor && annotation.fillColor !== 'none' && annotation.fillColor !== null) {
-          buildCloudPath(ctx, annotation.x, annotation.y, annotation.width, annotation.height);
+          buildCloudPath(ctx, annotation.x, annotation.y, annotation.width, annotation.height, cloudPuffSize(annotation));
           ctx.fillStyle = annFill;
           ctx.fill();
         }
 
         // Hatch pattern fill
         if (annotation.hatchPattern && annotation.hatchPattern !== 'none') {
-          buildCloudPath(ctx, annotation.x, annotation.y, annotation.width, annotation.height);
+          buildCloudPath(ctx, annotation.x, annotation.y, annotation.width, annotation.height, cloudPuffSize(annotation));
           applyHatchFill(ctx, annotation);
         }
       });
 
       ctx.strokeStyle = strokeColor;
-      if (annHasStroke) drawCloudShape(ctx, annotation.x, annotation.y, annotation.width, annotation.height);
+      if (annHasStroke) {
+        buildCloudPath(ctx, annotation.x, annotation.y, annotation.width, annotation.height, cloudPuffSize(annotation));
+        ctx.stroke();
+      }
       ctx.restore();
       break;
 
@@ -1114,17 +1076,17 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
       if (annotation.points && annotation.points.length >= 2) {
         // Fill if fillColor is set
         if (annotation.fillColor && annotation.fillColor !== 'none' && annotation.fillColor !== null) {
-          buildCloudPolylinePath(ctx, annotation.points, true);
+          buildCloudPolylinePath(ctx, annotation.points, true, boogVrijeWolk(annotation));
           ctx.fillStyle = annFill;
           ctx.fill();
         }
         // Hatch pattern fill
         if (annotation.hatchPattern && annotation.hatchPattern !== 'none') {
-          buildCloudPolylinePath(ctx, annotation.points, true);
+          buildCloudPolylinePath(ctx, annotation.points, true, boogVrijeWolk(annotation));
           applyHatchFill(ctx, annotation);
         }
         ctx.strokeStyle = strokeColor;
-        buildCloudPolylinePath(ctx, annotation.points, true);
+        buildCloudPolylinePath(ctx, annotation.points, true, boogVrijeWolk(annotation));
         ctx.stroke();
       }
       break;
@@ -1231,23 +1193,25 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
     case 'count': {
       const cx = annotation.x, cy = annotation.y;
       const col = annotation.color || annotation.strokeColor || '#e11d48';
+      // Grootte van de groep (#1235): 1 = de gewone maat.
+      const telMaat = telSchaal(annotation);
       ctx.save();
       ctx.globalAlpha = annotation.opacity ?? 1;
       if (annotation.markerStyle === 'symbol' && annotation.symbolId) {
         const tpl = getTemplate(annotation.symbolId);
         if (tpl && typeof tpl.draw === 'function') {
-          const s = 22;
+          const s = 22 * telMaat;
           ctx.translate(cx - s / 2, cy - s / 2);
           ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 1;
           try { tpl.draw(ctx, { width: s, height: s, color: col }, {}); } catch (_) { /* symbol draw signature mismatch */ }
         } else {
-          ctx.beginPath(); ctx.arc(cx, cy, 9, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+          ctx.beginPath(); ctx.arc(cx, cy, 9 * telMaat, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
         }
       } else {
-        const r = 9;
+        const r = 9 * telMaat;
         ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
         ctx.fillStyle = col; ctx.fill();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+        ctx.lineWidth = 1.5 * telMaat; ctx.strokeStyle = '#ffffff'; ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.font = `bold ${Math.round(r * 1.3)}px sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1363,17 +1327,11 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
       if (!tekstInEditor(annotation)) drawTextboxContent(ctx, annotation);
       ctx.restore();
 
-      // Draw leaders (multi-leader generalisation of callout)
-      if (Array.isArray(annotation.leaders) && annotation.leaders.length > 0) {
-        const _ldrStroke = rawStrokeColor || strokeColor || '#000000';
-        const _ldrLw = thinLw(annotation.lineWidth !== undefined ? annotation.lineWidth : 1) || 1;
-        for (const leader of annotation.leaders) {
-          drawTextboxLeader(ctx, annotation, leader, _ldrStroke, _ldrLw);
-        }
-      }
+      drawLinkedLeaders();
       break;
 
     case 'callout':
+      drawLinkedLeaders();
       // Draw callout annotation (text box with two-segment leader line)
       const coWidth = annotation.width || 150;
       const coHeight = annotation.height || 50;
@@ -2715,6 +2673,21 @@ export function drawAnnotation(ctx, annotation, snippetBitmaps = null) {
                 continue;
               }
               const val = raw != null ? String(raw) : '';
+              if (!row.total && isKleurCel(val)) {
+                // Een kleur als vlakje (#1242), met een dunne rand zodat ook
+                // wit en lichtgeel te zien zijn.
+                const vlakH = Math.min(10, rowH - 6);
+                const vlakB = Math.min(28, colW - pad * 2);
+                const vx = annotation.x + i * colW + pad;
+                const vy = ry + (rowH - vlakH) / 2;
+                ctx.fillStyle = val.trim();
+                ctx.fillRect(vx, vy, vlakB, vlakH);
+                ctx.strokeStyle = '#888'; ctx.lineWidth = 0.5;
+                ctx.strokeRect(vx, vy, vlakB, vlakH);
+                ctx.strokeStyle = '#ddd';
+                ctx.fillStyle = '#000';
+                continue;
+              }
               ctx.fillText(clip(val, colW - pad * 2), annotation.x + i * colW + pad, ry + rowH / 2);
             }
           }
@@ -3406,6 +3379,7 @@ export function redrawAnnotations(lightweight = false) {
   const kaal = kaleLijst(annotations);
   metSchaalBronnen(() => kaal.forEach((kandidaat, index) => {
     if (kandidaat.page !== curPage) return;
+    if (kandidaat.cloudVertex != null) syncCloudNote(annotations[index], kaal);
     if (_buitenBeeld(kandidaat, vpX, vpY, vpW, vpH)) return;
     // Een tekstmarkering met een andere mengmodus dan vermenigvuldigen mengt
     // zelf met de pagina; de markeerlaag kan alleen vermenigvuldigen.
@@ -3416,7 +3390,7 @@ export function redrawAnnotations(lightweight = false) {
         textHighlightCanvas ? [{ canvas: textHighlightCanvas, op: 'multiply' }] : []);
       return;
     }
-    const targetCtx = (kandidaat.type === 'textHighlight' && textHighlightCtx)
+    const targetCtx = (kandidaat.type === 'textHighlight' && blendMode === 'multiply' && textHighlightCtx)
       ? textHighlightCtx
       : annotationCtx;
     // Wrap each annotation in save/restore to prevent clip leaks between annotations
@@ -3444,14 +3418,14 @@ export function redrawAnnotations(lightweight = false) {
   // Snap indicator during interactive G-move/G-rotate sessions. Drawing
   // tools render theirs via the shape-preview pass, which never runs for
   // the select-tool — without this the session snaps invisibly.
-  if ((state.gMoveMode || state.gRotateMode) &&
+  if ((state.gMoveMode || state.gRotateMode || state.isDragging) &&
       state.lastSnapResult && state.lastSnapResult.snapped &&
       state.lastSnapResult.type !== 'polar') {
     drawSnapIndicator(annotationCtx, state.lastSnapResult, effectiveScale);
   }
   // Inference guides of a move session (#519): tracking/extension/parallel/
   // polar lines, acquired points and the tooltip naming the inference.
-  if (state.gMoveMode) drawMoveInferenceOverlay(annotationCtx, curPage, effectiveScale);
+  if (state.gMoveMode || state.isDragging) drawMoveInferenceOverlay(annotationCtx, curPage, effectiveScale);
 
   // Image alignment guides (edge/centre snap while moving, equal-width/height
   // while resizing). State-driven — same principle as the rubber-band and the
@@ -3608,7 +3582,7 @@ function tekenPaginaLagen(ctx, pageNum, width, height, overrideDpr, renderOffset
   if (lagen.watermerken) renderWatermarksBehind(ctx, pageNum, wmW, wmH);
 
   // Draw text edits (cover-and-replace)
-  drawTextEdits(ctx, pageNum);
+  if (lagen.tekstbewerkingen) drawTextEdits(ctx, pageNum);
 
   // Viewport-culling. Dit canvas dekt alleen de zichtbare uitsnede van de
   // pagina (zie setupContinuousAnnotationCanvas); alles daarbuiten kostte tot
@@ -3627,6 +3601,7 @@ function tekenPaginaLagen(ctx, pageNum, width, height, overrideDpr, renderOffset
   const kaal = kaleLijst(annotations);
   metSchaalBronnen(() => kaal.forEach((kandidaat, index) => {
     if (kandidaat.page !== pageNum) return;
+    if (kandidaat.cloudVertex != null) syncCloudNote(annotations[index], kaal);
     if (_buitenBeeld(kandidaat, cvX, cvY, cvW, cvH)) return;
     if (isGemengd(effectiveBlendMode(kandidaat)) && _paginaOnder(ctx.canvas)) {
       _tekenGemengd(ctx, annotations[index], snippetBitmaps, []);
@@ -3663,7 +3638,7 @@ function tekenPaginaLagen(ctx, pageNum, width, height, overrideDpr, renderOffset
 
   // Move session (continuous): snap indicator and inference guides (#519) on
   // the page of the moved selection — this path never drew them before.
-  if (lagen.bewerkhulp && state.gMoveMode) {
+  if (lagen.bewerkhulp && (state.gMoveMode || state.isDragging)) {
     const snap = state.lastSnapResult;
     if (snap && snap.snapped && snap.type !== 'polar' && snap.page === pageNum) {
       drawSnapIndicator(ctx, snap, effectiveScale);

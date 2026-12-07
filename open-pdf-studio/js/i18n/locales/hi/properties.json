@@ -77,6 +77,10 @@
     "lineWidth": "रेखा चौड़ाई",
     "borderWidth": "बॉर्डर चौड़ाई",
     "borderStyle": "बॉर्डर शैली",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "क्रॉस",
     "crossHint": "आयत, वृत्त या दीर्घवृत्त के अंदर क्रॉस बनाता है (जैसे किसी खुले स्थान के लिए)",
     "lineContinue": "जारी रखें (जुड़ी हुई रेखाएं)",
@@ -175,6 +179,8 @@
     "iconTag": "टैग"
   },
   "stylePresets": {
+    "stylePainter": "शैली ब्रश",
+    "stylePainterHint": "कॉपी की गई शैली लागू करने के लिए टिप्पणियों पर पॉइंटर ले जाएँ। Esc या दायाँ क्लिक ब्रश रोकता है।",
     "label": "रेखा शैली",
     "applyPlaceholder": "शैली लागू करें…",
     "noPresets": "कोई सहेजी गई शैली नहीं",
@@ -441,11 +447,13 @@
     "portfolio": "PDF पोर्टफोलियो",
     "recognizeForm": "फ़ॉर्म फ़ील्ड पहचानें",
     "toolSets": "टूल सेट",
+    "stamps": "स्टैम्प",
     "layersSetDefault": "डिफ़ॉल्ट के रूप में सेट करें",
     "layersSetDefaultTitle": "परतों की वर्तमान दृश्यता को दस्तावेज़ की डिफ़ॉल्ट स्थिति के रूप में रखें। यह अगली बार सहेजने पर फ़ाइल में लिखी जाती है।",
     "layersDefaultPending": "सहेजने पर डिफ़ॉल्ट बनेगी",
     "layerLocked": "लॉक की गई परत: इसे चालू या बंद नहीं किया जा सकता",
-    "layerRadioGroup": "विकल्प समूह: इस परत को चालू करने से समूह की अन्य परतें बंद हो जाती हैं"
+    "layerRadioGroup": "विकल्प समूह: इस परत को चालू करने से समूह की अन्य परतें बंद हो जाती हैं",
+    "thumbnailColumns": "थंबनेल स्तंभ"
   },
   "scaleBar": {
     "title": "स्केल बार",
@@ -598,6 +606,12 @@
     "joinHint": "बंद: दीवार का यह सिरा कभी भी मीटर जोड़, T जोड़ या किसी अन्य दीवार के विरुद्ध ट्रिम नहीं होता; यह जहां बनाया गया वहीं सपाट सिरा बना रहता है।",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "मात्रा तालिका",
       "builtinText": "टेक्स्ट",
       "rebarPosition": "सरिया"
-    }
+    },
+    "configImportFailed": "मात्रा सेटिंग आयात नहीं की जा सकीं। मान्य और समर्थित कॉन्फ़िगरेशन फ़ाइल चुनें।",
+    "configExportFailed": "मात्रा सेटिंग निर्यात नहीं की जा सकीं।"
   },
   "parametricSymbol": {
     "defaultTitle": "पैरामीट्रिक प्रतीक",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "बाड़ (वृत्त)",
+    "fence-square": "बाड़ (वर्ग)",
+    "gas": "गैस",
+    "hot-water": "गर्म पानी",
+    "zigzag": "ज़िगज़ैग",
+    "insulation": "इन्सुलेशन",
+    "double": "दोहरी",
+    "tracks": "पटरियाँ",
+    "road": "सड़क"
   }
 }

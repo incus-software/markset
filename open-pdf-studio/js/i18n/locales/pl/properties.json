@@ -75,6 +75,10 @@
     "fillOpacity": "Krycie wypełnienia",
     "strokeOpacity": "Krycie obrysu",
     "borderStyle": "Styl obramowania",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "Krzyż",
     "crossHint": "Rysuje krzyż wewnątrz prostokąta, okręgu lub elipsy (np. otwór)",
     "lineContinue": "Kontynuuj (linie łańcuchowe)",
@@ -175,6 +179,8 @@
     "iconTag": "Etykieta"
   },
   "stylePresets": {
+    "stylePainter": "Malarz stylu",
+    "stylePainterHint": "Najedź na adnotacje, aby zastosować skopiowany styl. Esc lub prawy przycisk myszy kończy malowanie.",
     "label": "Styl linii",
     "applyPlaceholder": "Zastosuj styl…",
     "noPresets": "Brak zapisanych stylów",
@@ -441,11 +447,13 @@
     "portfolio": "Portfolio PDF",
     "recognizeForm": "Rozpoznaj pola formularza",
     "toolSets": "Zestawy narzędzi",
+    "stamps": "Pieczątki",
     "layersSetDefault": "Ustaw jako domyślne",
     "layersSetDefaultTitle": "Zapisz bieżącą widoczność warstw jako domyślny stan dokumentu. Zostanie zapisana w pliku przy następnym zapisie.",
     "layersDefaultPending": "Stanie się domyślne po zapisaniu",
     "layerLocked": "Warstwa zablokowana: nie można jej włączyć ani wyłączyć",
-    "layerRadioGroup": "Grupa wyboru: włączenie tej warstwy wyłącza pozostałe warstwy grupy"
+    "layerRadioGroup": "Grupa wyboru: włączenie tej warstwy wyłącza pozostałe warstwy grupy",
+    "thumbnailColumns": "Kolumny miniatur"
   },
   "scaleBar": {
     "title": "Podziałka liniowa",
@@ -598,6 +606,12 @@
     "joinHint": "Wyłączone: ten koniec ściany nigdy nie jest łączony na ukos, łączony w T ani przycinany do innej ściany; zachowuje prosty koniec tam, gdzie został narysowany.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "Tabela ilości",
       "builtinText": "Tekst",
       "rebarPosition": "Pręt zbrojeniowy"
-    }
+    },
+    "configImportFailed": "Nie można zaimportować ustawień ilości. Wybierz prawidłowy, obsługiwany plik konfiguracji.",
+    "configExportFailed": "Nie można wyeksportować ustawień ilości."
   },
   "parametricSymbol": {
     "defaultTitle": "Symbol parametryczny",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "Ogrodzenie (koło)",
+    "fence-square": "Ogrodzenie (kwadrat)",
+    "gas": "Gaz",
+    "hot-water": "Ciepła woda",
+    "zigzag": "Zygzak",
+    "insulation": "Izolacja",
+    "double": "Podwójna",
+    "tracks": "Tory",
+    "road": "Droga"
   }
 }

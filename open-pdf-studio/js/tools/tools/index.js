@@ -3,6 +3,7 @@
  */
 import { registerTool } from '../tool-registry.js';
 import { handTool } from './hand-tool.js';
+import { stylePainterTool } from './style-painter-tool.js';
 import { selectTool } from './select-tool.js';
 import { drawTool } from './draw-tool.js';
 import { eraserTool } from './eraser-tool.js';
@@ -41,12 +42,15 @@ import { dimChainAddTool, dimChainRemoveTool } from './dimension-chain-tool.js';
 import { radiusTool, diameterTool } from './dimension-radius-tool.js';
 import { filletTool, chamferTool } from './corner-tools.js';
 import { spotCoordTool } from './spot-coord-tool.js';
+import { coordOriginTool } from './coord-origin-tool.js';
 import { linkTool } from './link-tool.js';
+import { wallDoorTool, wallWindowTool } from './wall-opening-tool.js';
 
 export function registerAllTools() {
   // Navigation / selection
   registerTool('hand', handTool);
   registerTool('select', selectTool);
+  registerTool('stylePainter', stylePainterTool);
 
 
   // Freehand
@@ -84,6 +88,9 @@ export function registerAllTools() {
   // (type-length, Shift-hoeksnap, doortekenen); band + verstek-/T-joins in
   // annotations/betonbalk.js.
   registerTool('betonbalk', lineTool);
+  // Door / window hosted by a wall (#1229): hover a wall and click.
+  registerTool('wallDoor', wallDoorTool);
+  registerTool('wallWindow', wallWindowTool);
   registerTool('arc', arcTool);
   registerTool('spline', splineTool);
   registerTool('splineArrow', splineArrowTool);
@@ -174,4 +181,5 @@ export function registerAllTools() {
   registerTool('fillet', filletTool);
   registerTool('chamfer', chamferTool);
   registerTool('spotCoord', spotCoordTool);
+  registerTool('coordOrigin', coordOriginTool);
 }

@@ -46,7 +46,6 @@ address and the app's user agent; the app adds no identifier of its own.
 | Extensions panel: catalogue, install and update | `raw.githubusercontent.com`, `api.github.com`, `github.com`, and the catalogues and links you add | requests for the catalogue and the package you choose |
 | Symbol library: online collections | `raw.githubusercontent.com`, `api.github.com` | requests for the collection index and the collections you download |
 | Help → Feedback, when you press Send | `usemarkset.com` | the text you typed and what you chose to attach |
-| Sign in with OpenAEC | the OpenAEC Accounts server you sign in to; a development build defaults to `kubernetes.docker.internal` | the standard sign-in exchange (OAuth with PKCE) |
 | Signing with a timestamp | the timestamp server you configure | a hash of the signature, never the document |
 | File → Open from URL | the address you enter | a request for that file |
 | Links in About and in messages (`open-aec.com`, `github.com`, `developer.microsoft.com`) | opened in your web browser, only when you click them | nothing from the app |

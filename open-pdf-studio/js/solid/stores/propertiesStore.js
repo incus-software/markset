@@ -1,3 +1,7 @@
+import { effectiveBlendMode } from '../../annotations/blend-modes.js';
+import { heeftWolkrand, getoondeBoog, begrensBoog, kanWolkrand, heeftWolkeffect } from '../../annotations/wolk-boog.js';
+import { zetCalloutRotatie } from '../../annotations/callout-draaien.js';
+import { canApplyLineStyle } from '../../annotations/geometric-line-styles.js';
 import { laagKeuzeWaarde, leesLaagKeuze } from '../../annotations/laag-keuze.js';
 import { createSignal, batch } from 'solid-js';
 import { DRAFTING_RULE_TYPES, effectiveDraftingLineWidth } from '../../annotations/drafting-rules.js';
@@ -71,6 +75,7 @@ import { leesGetalBegin, leesGeheelGetal } from '../../core/getal-invoer.js';
 import { leesLengte } from '../../core/voet-inch.js';
 import { inktPaneelWaarden, inktPropWaarde } from '../../annotations/pressure-ink-panel.js';
 import { setStatusWithHistory, statusHistory } from '../../review/status-history.js';
+import { annotatieOnderwerp, onderwerpVeld } from '../../annotations/onderwerp.js';
 import { isLabelVeld, zetLabelVooraf, labelVooraf } from '../../annotations/label-vooraf.js';
 
 // Types whose single 'color' control IS their stroke colour and which render
@@ -142,12 +147,16 @@ const [annotProps, setAnnotProps] = createStore({
   textColor: '#000000',
   lineWidth: 3,
   opacity: 100,
+  blendMode: 'normal',
   fillOpacity: 100,
   icon: 'comment',
   attachmentName: '',
   attachmentSize: null,
   attachmentMime: '',
   borderStyle: 'solid',
+  // Wolkrand van een veelhoek en de booggrootte van een wolk (#1334).
+  borderEffect: 'none',
+  cloudArcSize: 18,
   boxShape: 'rect',
   cross: false,
   text: '',
@@ -255,6 +264,8 @@ const [sectionVis, setSectionVis] = createStore({
   colorGroup: false,
   lineWidthGroup: false,
   borderStyleGroup: false,
+  cloudBorderGroup: false,
+  cloudArcGroup: false,
   boxShapeGroup: false,
   textGroup: false,
   fontSizeGroup: false,
@@ -365,6 +376,8 @@ function computeSectionVisibility(type) {
     colorGroup: !hideColor || isTextMarkup,
     lineWidthGroup: !hideLineWidth,
     borderStyleGroup: hasBorderStyle,
+    cloudBorderGroup: type === 'polygon' || type === 'textbox' || type === 'callout',
+    cloudArcGroup: type === 'cloud' || type === 'cloudPolyline',
     boxShapeGroup: type === 'textbox',
     hatchPatternGroup: hasHatchPattern,
     crossGroup: ondersteuntKruis(type),
@@ -464,7 +477,7 @@ export function storeShowProperties(annotation) {
     id: annotation.id || '',
     type: annotation.type,
     typeDisplay: getAnnotationDisplayName(annotation, getActiveDocument()?.annotations),
-    subject: annotation.subject || '',
+    subject: annotatieOnderwerp(annotation),
     author: annotation.author || state.defaultAuthor,
     created: formatDate(annotation.createdAt),
     modified: formatDate(annotation.modifiedAt),
@@ -496,12 +509,15 @@ export function storeShowProperties(annotation) {
       : (annotation.type === 'stamp' ? (stampLineWidthOf(annotation) ?? 3)
         : DRAFTING_RULE_TYPES.has(annotation.type)
           ? Math.round(effectiveDraftingLineWidth(annotation) * 100) / 100 : 3),
+    blendMode: effectiveBlendMode(annotation),
     opacity: annotation.opacity !== undefined ? Math.round(annotation.opacity * 100) : 100,
     icon: annotation.icon || (annotation.type === 'fileAttachment' ? 'paperclip' : 'comment'),
     attachmentName: annotation.attachment?.name || '',
     attachmentSize: annotation.attachment?.size ?? null,
     attachmentMime: annotation.attachment?.mime || '',
     borderStyle: annotation.borderStyle || 'solid',
+    borderEffect: heeftWolkeffect(annotation) ? 'cloudy' : 'none',
+    cloudArcSize: getoondeBoog(annotation),
     boxShape: annotation.boxShape || 'rect',
     cross: annotation.cross === true,
     hatchPattern: annotation.hatchPattern || (annotation.type === 'measureArea' ? 'diagonal-left' : 'none'),
@@ -736,6 +752,8 @@ export function storeHideProperties() {
     colorGroup: false,
     lineWidthGroup: false,
     borderStyleGroup: false,
+    cloudBorderGroup: false,
+    cloudArcGroup: false,
     boxShapeGroup: false,
     textGroup: false,
     fontSizeGroup: false,
@@ -783,7 +801,7 @@ export function storeShowMultiSelection(selected) {
 
   const sharedType = sharedValue(selected, a => a.type, '');
   const sharedAuthor = sharedValue(selected, a => a.author || state.defaultAuthor, '');
-  const sharedSubject = sharedValue(selected, a => a.subject || '', '');
+  const sharedSubject = sharedValue(selected, annotatieOnderwerp, '');
   const sharedStatus = sharedValue(selected, a => a.status || 'none', 'mixed');
   const sharedIfc = sharedValue(selected, a => a.ifcCategory || '', 'mixed');
   const sharedAltText = sharedValue(selected, a => a.altText || '', '');
@@ -841,10 +859,13 @@ export function storeShowMultiSelection(selected) {
     strokeColor: sharedStrokeColor,
     textColor: sharedTextColor,
     lineWidth: sharedLineWidth,
+    blendMode: sharedValue(selected, effectiveBlendMode, 'mixed'),
     opacity: sharedOpacity,
     fillOpacity: sharedFillOpacity,
     icon: sharedValue(selected, a => a.icon || 'comment', 'mixed'),
     borderStyle: sharedBorderStyle,
+    borderEffect: sharedValue(selected, a => (heeftWolkeffect(a) ? 'cloudy' : 'none'), 'mixed'),
+    cloudArcSize: sharedValue(selected, getoondeBoog, ''),
     boxShape: sharedValue(selected, a => a.boxShape || 'rect', 'mixed'),
     cross: sharedValue(selected, a => a.cross === true, 'mixed'),
     hatchPattern: sharedHatchPattern,
@@ -920,6 +941,8 @@ export function storeShowMultiSelection(selected) {
     colorGroup: allMatch(t => !hideColorTypes.has(t) || isTextAnchored({ type: t })),
     lineWidthGroup: allMatch(t => !hideLineWidthTypes.has(t)),
     borderStyleGroup: allMatch(t => borderStyleTypes.has(t)),
+    cloudBorderGroup: selected.every(kanWolkrand),
+    cloudArcGroup: selected.every(a => heeftWolkrand(a) || a.type === 'polygon'),
     boxShapeGroup: allMatch(t => t === 'textbox'),
     hatchPatternGroup: allMatch(t => hatchPatternTypes.has(t)),
     crossGroup: kruisZichtbaarVoorSelectie(selected),
@@ -1035,6 +1058,8 @@ export function storeShowTextEditProperties(info) {
     colorGroup: false,
     lineWidthGroup: false,
     borderStyleGroup: false,
+    cloudBorderGroup: false,
+    cloudArcGroup: false,
     boxShapeGroup: false,
     textGroup: false,
     fontSizeGroup: false,
@@ -1286,7 +1311,7 @@ function _syncSparingSub(ann) {
 function applyPropToAnnotation(ann, key, value) {
   ann.modifiedAt = new Date().toISOString();
   switch (key) {
-    case 'subject': ann.subject = value; break;
+    case 'subject': ann[onderwerpVeld(ann.type)] = value; break;
     case 'author': ann.author = value; break;
     case 'locked': ann.locked = value; break;
     case 'printable': ann.printable = value; break;
@@ -1322,7 +1347,9 @@ function applyPropToAnnotation(ann, key, value) {
     case 'inkPressure': case 'inkMinWidth': case 'inkSmoothing':
       Object.assign(ann, inktPropWaarde(key, value));
       break;
-    case 'borderStyle': ann.borderStyle = value; break;
+    case 'borderStyle': if (canApplyLineStyle(ann.type, value)) ann.borderStyle = value; break;
+    case 'borderEffect': zetWolkrand(ann, value); break;
+    case 'cloudArcSize': zetWolkBoog(ann, value); break;
     case 'boxShape': ann.boxShape = value === 'rect' ? undefined : value; break;
     case 'cross': ann.cross = value === true || undefined; break;
     case 'hatchPattern': ann.hatchPattern = value; break;
@@ -1350,7 +1377,13 @@ function applyPropToAnnotation(ann, key, value) {
       }
       break;
     }
-    case 'rotation': ann.rotation = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0)); break;
+    case 'rotation': {
+      const graden = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0));
+      // Een callout draait met knie en pijl mee (#1240).
+      if (ann.type === 'callout') zetCalloutRotatie(ann, graden);
+      else ann.rotation = graden;
+      break;
+    }
     case 'measureScale': ann.measureScale = leesGetalBegin(value) || 0; recomputeMeasureText(ann); break;
     case 'measureUnit': zetMeetEenheid(ann, value); break;
     case 'measureAreaUnit': zetVlakEenheid(ann, value); break;
@@ -1476,7 +1509,7 @@ function applyPropToAnnotation(ann, key, value) {
 // (anders zette het herberekenen de eenheid meteen terug). Pixels hebben geen
 // vaste maat; daar blijft het schaalgetal staan.
 function zetMeetEenheid(ann, eenheid) {
-  if (ann?.type === 'measureArea' && eenheid) {
+  if (['measureArea', 'measurePerimeter'].includes(ann?.type) && eenheid) {
     const huidig = vlakLengteSchaal(ann);
     ann.measureScale = schaalInEenheid(huidig.perPt, huidig.unit, eenheid);
   } else if (ann?.type === 'measureDistance' && eenheid) {
@@ -1588,9 +1621,10 @@ function recomputeMeasureText(ann) {
     // Met de eigen schaal (measureScale) als die er is (#536).
     herberekenVlakMaat(ann);
   } else if (ann.type === 'measurePerimeter' && ann.points && ann.points.length >= 2) {
-    const perim = calculatePerimeter(ann.points, ann.page);
+    const perim = calculatePerimeter(ann.points, ann.page, ann);
     ann.measureText = formatMeasurement(perim);
     ann.measureValue = perim.value;
+    ann.measurePixels = perim.pixels;
     ann.measureUnit = perim.unit;
   }
 }
@@ -1628,6 +1662,24 @@ function zetRunsStijl(ann, veld, waarde) {
 // One field change is one reactive update: the change writes the field, the
 // modification time and sometimes more, and every write on its own reran
 // everything that watches the annotation (#491).
+// Wolkrand van een veelhoek (#1334), tekstvak of callout (#1342) aan of uit;
+// de vorm zelf blijft staan.
+function zetWolkrand(ann, waarde) {
+  // Een veelhoek met kromme zijden houdt zijn eigen omtrek.
+  if (!kanWolkrand(ann)) return;
+  if (waarde === 'cloudy') ann.borderEffect = 'cloudy';
+  else delete ann.borderEffect;
+}
+
+// Booggrootte van een wolk (#1334): een getal, ook met een komma; leeg of
+// ongeldig zet de standaard terug.
+function zetWolkBoog(ann, waarde) {
+  if (!ann) return;
+  const boog = begrensBoog(leesGetalBegin(waarde));
+  if (boog) ann.cloudArcSize = boog;
+  else delete ann.cloudArcSize;
+}
+
 export function updateAnnotProp(key, value) {
   batch(() => applyAnnotProp(key, value));
 }
@@ -1664,6 +1716,7 @@ function applyAnnotProp(key, value) {
   }
 
   if (!currentAnnotation) return;
+  if (key === 'borderStyle' && !canApplyLineStyle(currentAnnotation.type, value)) return;
 
   if (currentAnnotation.id === '__tool-defaults__'
       && currentAnnotation.type === 'parametricSymbol'
@@ -1682,8 +1735,7 @@ function applyAnnotProp(key, value) {
     // Apply to synthetic for immediate panel feedback.
     applyPropToAnnotation(currentAnnotation, key, value);
     setAnnotProps(key, value);
-    // Het label van een meting (#1055) gaat mee naar de volgende metingen van
-    // deze sessie; het is geen opgeslagen stijl.
+    // Onderwerp en meetnaam gelden voor de volgende annotaties van deze sessie.
     if (isLabelVeld(currentAnnotation.type, key)) {
       zetLabelVooraf(currentAnnotation.type, key, value);
       return;
@@ -1788,7 +1840,7 @@ function applyAnnotProp(key, value) {
 
   // Write to annotation object
   switch (key) {
-    case 'subject': currentAnnotation.subject = value; break;
+    case 'subject': currentAnnotation[onderwerpVeld(currentAnnotation.type)] = value; break;
     case 'author': currentAnnotation.author = value; break;
     case 'locked': currentAnnotation.locked = value; break;
     case 'printable': currentAnnotation.printable = value; break;
@@ -1832,7 +1884,9 @@ function applyAnnotProp(key, value) {
       zetLijnDekking(currentAnnotation, leesGeheelGetal(value) / 100);
       break;
     case 'icon': currentAnnotation.icon = value; break;
-    case 'borderStyle': currentAnnotation.borderStyle = value; break;
+    case 'borderStyle': if (canApplyLineStyle(currentAnnotation.type, value)) currentAnnotation.borderStyle = value; break;
+    case 'borderEffect': zetWolkrand(currentAnnotation, value); break;
+    case 'cloudArcSize': zetWolkBoog(currentAnnotation, value); break;
     case 'boxShape': currentAnnotation.boxShape = value === 'rect' ? undefined : value; break;
     case 'cross': currentAnnotation.cross = value === true || undefined; break;
     case 'hatchPattern': currentAnnotation.hatchPattern = value; break;
@@ -1861,7 +1915,13 @@ function applyAnnotProp(key, value) {
       }
       break;
     }
-    case 'rotation': currentAnnotation.rotation = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0)); break;
+    case 'rotation': {
+      const graden = Math.max(-360, Math.min(360, leesGeheelGetal(value) || 0));
+      // Een callout draait met knie en pijl mee (#1240).
+      if (currentAnnotation.type === 'callout') zetCalloutRotatie(currentAnnotation, graden);
+      else currentAnnotation.rotation = graden;
+      break;
+    }
     // Breedte/hoogte van een afbeelding: de getypte waarde staat in de
     // gekozen papiereenheid (mm, cm, in of pt, #598) en wordt paginapunten.
     // ELKE positieve waarde mag, met decimalen. Een tussenstand tijdens het
@@ -1917,14 +1977,14 @@ function applyAnnotProp(key, value) {
     case 'measureScale':
       currentAnnotation.measureScale = leesGetalBegin(value) || 0;
       recomputeMeasureText(currentAnnotation);
-      // Zonder eigen schaal volgt een meetvlak de eenheid van het document.
-      if (currentAnnotation.type === 'measureArea') {
+      // Zonder eigen schaal volgt de meting de eenheid van het document.
+      if (['measureArea', 'measurePerimeter'].includes(currentAnnotation.type)) {
         setAnnotProps('measureUnit', lengteEenheid(currentAnnotation.measureUnit) || '');
       }
       break;
     case 'measureUnit':
       zetMeetEenheid(currentAnnotation, value);
-      if (currentAnnotation.type === 'measureArea') setAnnotProps('measureScale', currentAnnotation.measureScale || 0);
+      if (['measureArea', 'measurePerimeter'].includes(currentAnnotation.type)) setAnnotProps('measureScale', currentAnnotation.measureScale || 0);
       break;
     case 'measureAreaUnit':
       zetVlakEenheid(currentAnnotation, value);

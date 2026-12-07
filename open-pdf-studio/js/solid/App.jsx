@@ -11,6 +11,7 @@ import FormFieldsBar from './components/FormFieldsBar.jsx';
 import PdfABar from './components/PdfABar.jsx';
 import ThreeDView, { ThreeDSnapshotBar } from './components/ThreeDLazy.jsx';
 import BeveiligdBar from './components/BeveiligdBar.jsx';
+import AlleenLezenBar from './components/AlleenLezenBar.jsx';
 import HandtekeningBar from './components/HandtekeningBar.jsx';
 import NotificationBar from './components/NotificationBar.jsx';
 import PropertiesPanel from './components/properties-panel/PropertiesPanel.jsx';
@@ -39,7 +40,8 @@ import { useTranslation } from '../i18n/useTranslation.js';
 import { isTauri } from '../core/platform.js';
 import { meldLegeStart, WEB_SESSIE_SLEUTEL } from '../core/sessie-herstel.js';
 import { lazy, createMemo, For, ErrorBoundary, Show, createEffect, onCleanup } from 'solid-js';
-import { state } from '../core/state.js';
+import { state, getActiveDocument } from '../core/state.js';
+import { contentViewFilter } from '../pdf/content-view.js';
 import { pasUiSchaalToe, haalUiSchaalWeg } from '../core/ui-scale.js';
 import StartRecent from '../../markset/StartRecent.jsx'; // Markset
 
@@ -131,6 +133,7 @@ function DesktopApp() {
           <PdfABar />
           <ThreeDSnapshotBar />
           <BeveiligdBar />
+          <AlleenLezenBar />
 
           <HandtekeningBar />
 
@@ -138,7 +141,7 @@ function DesktopApp() {
               `display: contents` en staat #pdf-container gewoon in .main-view. */}
           <div id="split-host" class="split-host">
             <div id="pdf-container">
-              <div id="canvas-wrapper">
+              <div id="canvas-wrapper" style={{ '--pdf-content-filter': contentViewFilter(getActiveDocument()?.pdfContentView) }}>
                 <div id="canvas-container" class="single-page-container">
                   <canvas id="pdf-canvas"></canvas>
                   <canvas id="text-highlight-canvas"></canvas>

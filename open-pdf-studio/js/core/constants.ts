@@ -55,10 +55,14 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'light', // Markset: Light for new installs (upstream: 'default', a dark theme with low-contrast text)
   uiScale: 100,
 
-  // Enkelpagina is de standaard-weergavemodus; opgeslagen 'continuous'
-  // (de kortstondige oude default, nergens instelbaar in de UI) wordt bij
-  // het laden teruggezet (zie preferences.js).
+  // Pagina-indeling waarmee een document opent (#1289): 'single',
+  // 'continuous', 'facing' of 'book' (js/core/standaard-weergave.js).
+  // Enkelpagina is de standaard. Het vlaggetje viewModeDefaultSingle hoort
+  // bij de eenmalige overgang: een opgeslagen 'continuous' van voor de
+  // instelling (de kortstondige oude standaard) gaat een keer terug.
   defaultViewMode: 'single',
+  viewModeDefaultSingle: true,
+  initialZoom: 'page',
   // Voorkeurs-OCR-engine van een extensie (js/pdf/ocr-engines.js, #970);
   // null = de ingebouwde Tesseract.
   ocrEngine: null,
@@ -136,6 +140,12 @@ export const DEFAULT_PREFERENCES: Preferences = {
   // chain mechanism as the wall tool.
   lineContinue: false,
 
+  // Wall tool location line (#1230): which line the clicks follow, seen along
+  // the drawing direction. 'center' (the centerline, as the tool always drew),
+  // 'left' (the clicks are the left face, the body lies to the right) or
+  // 'right'. The stored wall is always its centerline.
+  wallLocationLine: 'center',
+
   // Ribbon collapsed state: when true the ribbon body is hidden and only the
   // tab strip is shown (toggled by the chevron at the end of the tab strip).
   ribbonCollapsed: false,
@@ -158,6 +168,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   textboxBorderStyle: 'solid',
   textboxOpacity: 100,
   textboxFontSize: 8,
+  // Kader na het typen passend om de tekst (#1328), tekstvak en aanhaalvak.
+  textboxAutoFit: false,
   textboxFontFamily: 'Arial',
   textboxTextColor: '#000000',
   // Teken- en alineastijl (#1150). Geen regelafstand: dan geldt die van het tekenen.
@@ -251,6 +263,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   cloudFillNone: true,
   cloudStrokeColor: '#FF0000',
   cloudLineWidth: 2,
+  // Booggrootte van nieuwe wolken (#1334); 0 = de standaard.
+  cloudArcSize: 0,
   cloudBorderStyle: 'solid',
   cloudOpacity: 100,
 
@@ -258,6 +272,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   cloudPolylineStrokeColor: '#FF0000',
   cloudPolylineLineWidth: 2,
   cloudPolylineOpacity: 100,
+  cloudAttachNote: false,
 
   // Comment/Note defaults
   commentColor: '#FFFF00',
@@ -349,10 +364,19 @@ export const DEFAULT_PREFERENCES: Preferences = {
   // Behavior
   autoSelectAfterCreate: true,
   confirmBeforeDelete: true,
+  // Hoekgrepen behouden de verhouding (#1323): Shift vrij, Ctrl vanuit het midden.
+  cornerHandlesKeepRatio: false,
+  // De melding dat een bestand alleen-lezen geopend is (#1317).
+  showReadOnlyNotice: true,
   wheelZoomWithoutCtrl: false,
+  // Muiswiel automatisch (#1337): zoomen bij tekeningen, scrollen in tekst; zie ui/setup/wiel-beleid.js.
+  wheelAutoZoom: false,
   reverseWheelZoom: false,
   // Dubbelklik met de middelste muisknop = huidige pagina passend (#767).
   middleDoubleClickFit: true,
+  // Slepen met de rechtermuisknop (#1241): 'menu' = zoals altijd (alleen het
+  // snelmenu), 'pan' = slepen verschuift het blad en een klik houdt het menu.
+  rightButtonDrag: 'menu',
   // Klikken met het hand-gereedschap zoomt in (#1161). Standaard uit: een
   // klik met de hand deed tot nu toe niets dan deselecteren. Ctrl + klik en
   // Ctrl + slepen zoomen altijd.
@@ -371,6 +395,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   restoreLastSession: false,
   // Markset: off by default; the app goes online only when asked.
   checkUpdatesOnStartup: false,
+  // Reopen a document at the page, zoom and view mode it was closed with
+  // (#1245, core/last-view.js).
+  reopenAtLastView: true,
   dontAskDefaultPdf: false,
 
   // Screenshot annotate: intercept the system PrtScn key as a global hotkey
@@ -443,6 +470,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   leftPanelTab: 'thumbnails',
   leftPanelWidth: null,
   propertiesPanelCollapsed: false,
+  // Versleepte breedte van het eigenschappenpaneel en het symbolenpalet;
+  // null = de breedte uit het stijlblad (ui/panels/paneel-breedte.js).
+  propertiesPanelWidth: null,
+  symbolPaletteWidth: null,
   // Werkruimten met een naam: [{ naam, layout }], en de laatst gekozen.
   workspaces: [],
   activeWorkspace: '',

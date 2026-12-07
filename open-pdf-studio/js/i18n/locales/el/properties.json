@@ -77,6 +77,10 @@
     "lineWidth": "Πλάτος γραμμής",
     "borderWidth": "Πλάτος περιγράμματος",
     "borderStyle": "Στυλ περιγράμματος",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "Σταυρός",
     "crossHint": "Σχεδιάζει σταυρό μέσα στο ορθογώνιο, τον κύκλο ή την έλλειψη (π.χ. ένα άνοιγμα)",
     "lineContinue": "Συνέχεια (αλυσιδωτές γραμμές)",
@@ -175,6 +179,8 @@
     "iconTag": "Ετικέτα"
   },
   "stylePresets": {
+    "stylePainter": "Πινέλο στυλ",
+    "stylePainterHint": "Περάστε πάνω από τις σημειώσεις για να εφαρμόσετε το αντιγραμμένο στυλ. Το Esc ή το δεξί κλικ σταματά το πινέλο.",
     "label": "Στυλ γραμμής",
     "applyPlaceholder": "Εφαρμογή στυλ…",
     "noPresets": "Δεν υπάρχουν αποθηκευμένα στυλ",
@@ -441,11 +447,13 @@
     "portfolio": "Χαρτοφυλάκιο PDF",
     "recognizeForm": "Αναγνώριση πεδίων φόρμας",
     "toolSets": "Σύνολα εργαλείων",
+    "stamps": "Σφραγίδες",
     "layersSetDefault": "Ορισμός ως προεπιλογή",
     "layersSetDefaultTitle": "Αποθήκευση της τρέχουσας ορατότητας των επιπέδων ως προεπιλεγμένης κατάστασης του εγγράφου. Γράφεται στο αρχείο την επόμενη φορά που θα αποθηκεύσετε.",
     "layersDefaultPending": "Θα γίνει προεπιλογή κατά την αποθήκευση",
     "layerLocked": "Κλειδωμένο επίπεδο: δεν μπορεί να ενεργοποιηθεί ή να απενεργοποιηθεί",
-    "layerRadioGroup": "Ομάδα επιλογής: η ενεργοποίηση αυτού του επιπέδου απενεργοποιεί τα άλλα επίπεδα της ομάδας"
+    "layerRadioGroup": "Ομάδα επιλογής: η ενεργοποίηση αυτού του επιπέδου απενεργοποιεί τα άλλα επίπεδα της ομάδας",
+    "thumbnailColumns": "Στήλες μικρογραφιών"
   },
   "scaleBar": {
     "title": "Γραμμή κλίμακας",
@@ -598,6 +606,12 @@
     "joinHint": "Ανενεργό: αυτό το άκρο του τοίχου δεν συνδέεται ποτέ φαλτσογωνιά, σε σχήμα Τ ή με ψαλίδισμα πάνω σε άλλο τοίχο· διατηρεί ευθύ άκρο εκεί όπου σχεδιάστηκε.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "Πίνακας ποσοτήτων",
       "builtinText": "Κείμενο",
       "rebarPosition": "Ράβδος οπλισμού"
-    }
+    },
+    "configImportFailed": "Δεν ήταν δυνατή η εισαγωγή των ρυθμίσεων ποσοτήτων. Επιλέξτε ένα έγκυρο υποστηριζόμενο αρχείο ρυθμίσεων.",
+    "configExportFailed": "Δεν ήταν δυνατή η εξαγωγή των ρυθμίσεων ποσοτήτων."
   },
   "parametricSymbol": {
     "defaultTitle": "Παραμετρικό σύμβολο",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "Φράχτης (κύκλος)",
+    "fence-square": "Φράχτης (τετράγωνο)",
+    "gas": "Αέριο",
+    "hot-water": "Ζεστό νερό",
+    "zigzag": "Ζιγκ ζαγκ",
+    "insulation": "Μόνωση",
+    "double": "Διπλή",
+    "tracks": "Ράγες",
+    "road": "Δρόμος"
   }
 }

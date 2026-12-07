@@ -77,6 +77,10 @@
     "lineWidth": "Širina linije",
     "borderWidth": "Širina obruba",
     "borderStyle": "Stil obruba",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "Križ",
     "crossHint": "Crta križ unutar pravokutnika, kruga ili elipse (npr. otvor)",
     "lineContinue": "Nastavi (povezane linije)",
@@ -175,6 +179,8 @@
     "iconTag": "Oznaka"
   },
   "stylePresets": {
+    "stylePainter": "Kist stila",
+    "stylePainterHint": "Prijeđite preko bilješki za primjenu kopiranog stila. Esc ili desni klik zaustavlja kist.",
     "label": "Stil linije",
     "applyPlaceholder": "Primijeni stil…",
     "noPresets": "Nema spremljenih stilova",
@@ -441,11 +447,13 @@
     "portfolio": "PDF portfelj",
     "recognizeForm": "Prepoznaj polja obrasca",
     "toolSets": "Skupovi alata",
+    "stamps": "Pečati",
     "layersSetDefault": "Postavi kao zadano",
     "layersSetDefaultTitle": "Spremi trenutačnu vidljivost slojeva kao zadano stanje dokumenta. Zapisuje se u datoteku pri sljedećem spremanju.",
     "layersDefaultPending": "Postaje zadano pri spremanju",
     "layerLocked": "Zaključani sloj: ne može se uključiti ni isključiti",
-    "layerRadioGroup": "Grupa izbora: uključivanje ovog sloja isključuje ostale slojeve grupe"
+    "layerRadioGroup": "Grupa izbora: uključivanje ovog sloja isključuje ostale slojeve grupe",
+    "thumbnailColumns": "Stupci minijatura"
   },
   "scaleBar": {
     "title": "Grafičko mjerilo",
@@ -598,6 +606,12 @@
     "joinHint": "Isključeno: ovaj kraj zida nikad se ne spaja pod kutom, ne spaja se u T niti se obrezuje uz drugi zid; zadržava ravan kraj ondje gdje je nacrtan.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "Tablica količina",
       "builtinText": "Tekst",
       "rebarPosition": "Armaturna šipka"
-    }
+    },
+    "configImportFailed": "Postavke količina nije moguće uvesti. Odaberite valjanu podržanu konfiguracijsku datoteku.",
+    "configExportFailed": "Postavke količina nije moguće izvesti."
   },
   "parametricSymbol": {
     "defaultTitle": "Parametarski simbol",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Reset section order",
     "dragHint": "Click to collapse or expand. Drag to move the section (or Alt+Up/Down)."
+  },
+  "linePatterns": {
+    "fence-circle": "Ograda (krug)",
+    "fence-square": "Ograda (kvadrat)",
+    "gas": "Plin",
+    "hot-water": "Topla voda",
+    "zigzag": "Cikcak",
+    "insulation": "Izolacija",
+    "double": "Dvostruka",
+    "tracks": "Tračnice",
+    "road": "Cesta"
   }
 }

@@ -17,6 +17,7 @@ import { editorAchtergrond, caretKleur, meetOndergrond } from './editor-ondergro
 import { layerForNewAnnotation } from '../annotations/annotatie-lagen.js';
 import { deleteAnnotationsWithUndo } from '../annotations/mutations.js';
 import { besluitBijEsc, ESC_VERWIJDEREN } from './text-edit-esc.js';
+import { pasKaderNaTypen } from '../annotations/alignment.js';
 import {
   showTextEditOverlay, hideTextEditOverlay,
   getTextEditValue as getTextValue, getTextEditHeightGrowth as getHeightGrowth,
@@ -237,6 +238,9 @@ export function startTextEditing(annotation, { nieuw = false } = {}) {
     }
 
     fitPlainText(ann); // Markset: plain text fits its text
+    // Voorkeur "kader passend na het typen" (#1328), binnen deze ongedaan-stap.
+    pasKaderNaTypen(ann);
+
     if (state._textEditSnapshot && ann.id) {
       // Formatting toggles (bold/italic/underline/textColor/fontFamily/fontSize)
       // are recorded by their own panel-edit recordModify calls. The text-edit
@@ -335,6 +339,9 @@ export function finishTextEditing() {
   }
 
   fitPlainText(annotation); // Markset: plain text fits its text
+  // Voorkeur "kader passend na het typen" (#1328), binnen deze ongedaan-stap.
+  pasKaderNaTypen(annotation);
+
   if (state._textEditSnapshot && annotation.id) {
     // Align formatting fields with the current annotation so this recordModify
     // only captures text/height changes — formatting toggles have their own

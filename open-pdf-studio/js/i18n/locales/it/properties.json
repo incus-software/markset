@@ -75,6 +75,10 @@
     "fillOpacity": "Opacità del riempimento",
     "strokeOpacity": "Opacità del tratto",
     "borderStyle": "Stile bordo",
+    "borderEffect": "Border effect",
+    "borderEffectNone": "None",
+    "borderEffectCloud": "Cloud",
+    "cloudArcSize": "Arc size",
     "cross": "Croce",
     "crossHint": "Disegna una croce all'interno del rettangolo, del cerchio o dell'ellisse (es. un'apertura)",
     "lineContinue": "Continua (linee concatenate)",
@@ -175,6 +179,8 @@
     "iconTag": "Etichetta"
   },
   "stylePresets": {
+    "stylePainter": "Pennello stile",
+    "stylePainterHint": "Passa sulle annotazioni per applicare lo stile copiato. Esc o il clic destro interrompe il pennello.",
     "label": "Stile di linea",
     "applyPlaceholder": "Applica stile…",
     "noPresets": "Nessuno stile salvato",
@@ -441,11 +447,13 @@
     "portfolio": "Portfolio PDF",
     "recognizeForm": "Riconosci campi modulo",
     "toolSets": "Set di strumenti",
+    "stamps": "Timbri",
     "layersSetDefault": "Imposta come predefinito",
     "layersSetDefaultTitle": "Memorizza la visibilità attuale dei livelli come stato predefinito del documento. Viene scritta nel file al prossimo salvataggio.",
     "layersDefaultPending": "Diventerà predefinito al salvataggio",
     "layerLocked": "Livello bloccato: non può essere attivato o disattivato",
-    "layerRadioGroup": "Gruppo di scelta: attivando questo livello si disattivano gli altri livelli del gruppo"
+    "layerRadioGroup": "Gruppo di scelta: attivando questo livello si disattivano gli altri livelli del gruppo",
+    "thumbnailColumns": "Colonne delle miniature"
   },
   "scaleBar": {
     "title": "Barra di scala",
@@ -598,6 +606,12 @@
     "joinHint": "Disattivato: questa estremità del muro non viene mai unita a quartabuono, collegata a T o tagliata contro un altro muro; mantiene un'estremità dritta dove è disegnata.",
     "title": "Wall",
     "thickness": "Thickness (mm)",
+    "thicknessPreset": "Standard thickness",
+    "thicknessCustom": "Custom",
+    "kinds": {
+      "partition": "partition",
+      "cmu": "CMU"
+    },
     "material": "Material",
     "insulationMaterial": "Insulation material",
     "materials": {
@@ -853,7 +867,9 @@
       "scheduleTable": "Tabella delle quantità",
       "builtinText": "Testo",
       "rebarPosition": "Barra d'armatura"
-    }
+    },
+    "configImportFailed": "Impossibile importare le impostazioni delle quantità. Scegliere un file di configurazione valido e supportato.",
+    "configExportFailed": "Impossibile esportare le impostazioni delle quantità."
   },
   "parametricSymbol": {
     "defaultTitle": "Simbolo parametrico",
@@ -1074,10 +1090,22 @@
     "total": "In this group",
     "pieces": "{{count}} pcs",
     "color": "Group color",
-    "name": "Group name"
+    "name": "Group name",
+    "size": "Marker size"
   },
   "sectionOrder": {
     "reset": "Ripristina l'ordine delle sezioni",
     "dragHint": "Fai clic per comprimere o espandere. Trascina per spostare la sezione (o Alt+Su/Giù)."
+  },
+  "linePatterns": {
+    "fence-circle": "Recinzione (cerchio)",
+    "fence-square": "Recinzione (quadrato)",
+    "gas": "Gas",
+    "hot-water": "Acqua calda",
+    "zigzag": "Zigzag",
+    "insulation": "Isolamento",
+    "double": "Doppia",
+    "tracks": "Binari",
+    "road": "Strada"
   }
 }
