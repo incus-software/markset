@@ -72,6 +72,7 @@ export function findImageAnnotationSources(pageNum, pdfDoc, needsPluginImage = n
 
     sources.push({
       annotationId: annotationIdOf(annotationRaw),
+      editableTint: annotation.has(PDFName.of('OPS_TintColor')),
       kind: isSquareImage ? 'square-image' : isPluginImage ? 'plugin-image' : 'stamp',
       rectKey: key,
       stream,

@@ -175,7 +175,18 @@
 /* Preferences Dialog */
 .preferences-overlay { }
 
-.preferences-dialog { width: 600px; height: 520px; }
+.preferences-dialog {
+  width: 600px;
+  height: 520px;
+  /* In grootte aanpasbaar met de greep rechtsonder (#1239): de lijsten en
+     tabbladen krijgen dan meer ruimte. Niet kleiner dan de vaste maat. */
+  resize: both;
+  overflow: hidden;
+  min-width: 600px;
+  min-height: 520px;
+  max-width: 96vw;
+  max-height: 94vh;
+}
 
 .preferences-body-wrapper {
   padding: 0;
@@ -2276,6 +2287,48 @@
   gap: 6px;
 }
 
+/* Resize Pages: margins (left/right/top/bottom; a second set for even pages) */
+.resize-margins-row {
+  align-items: flex-start;
+}
+
+.resize-margins-row .crop-margins-label {
+  padding-top: 4px;
+}
+
+.resize-margins-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto 60px auto 60px;
+  justify-content: start;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 11px;
+  color: var(--theme-text, #333);
+}
+
+.resize-margins-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--theme-text, #333);
+}
+
+.resize-margins-check input {
+  margin: 0;
+}
+
+.resize-margins-error {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #c62828;
+}
+
+[data-theme]:not([data-theme="light"]) .resize-margins-error {
+  color: #ff8a80;
+}
+
 /* Screenshot Dialog (Home → Screenshot) */
 .screenshot-dialog {
   width: 420px;
@@ -2843,6 +2896,9 @@
 }
 
 /* Page range toggle buttons */
+.print-pages-row .print-page-btns { flex-wrap: wrap; }
+.print-pages-row .print-page-btn { cursor: default; }
+.print-pages-row .print-page-btn:disabled { color: var(--theme-text-disabled, #777); }
 .print-page-btns,
 .print-subset-btns {
   display: flex;
@@ -3682,7 +3738,9 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 400;
-  color: inherit;
+  /* Not `inherit`: the dialog sets no text colour, so the inactive tab took
+     the page's default black and was unreadable on a dark theme. */
+  color: var(--theme-text, #333);
 }
 
 .calibration-tab.active {
@@ -3738,11 +3796,29 @@
 }
 
 .calibration-select {
-  padding: 4px;
+  padding: 4px 24px 4px 6px;
   border: 1px solid var(--theme-border, #acacac);
   border-radius: 0;
   font-size: 12px;
-  background: var(--theme-surface, #fff);
+  background-color: var(--theme-surface, #fff);
+  color: var(--theme-text, #333);
+  cursor: pointer;
+  /* WebKitGTK draws a native <select> with its own light background but
+     keeps the theme's text colour: light text on white on a dark theme.
+     Same fix as .new-doc-select: custom rendering with a drawn arrow. */
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--theme-text, #333) 50%),
+    linear-gradient(135deg, var(--theme-text, #333) 50%, transparent 50%);
+  background-position: calc(100% - 14px) center, calc(100% - 9px) center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.calibration-select option,
+.calibration-select optgroup {
+  background-color: var(--theme-surface, #fff);
   color: var(--theme-text, #333);
 }
 
@@ -3972,6 +4048,7 @@
 
 .feedback-sentiment { display: flex; gap: 8px; margin-top: 4px; }
 .feedback-sentiment-btn {
+  color: var(--theme-text, #333);
   padding: 6px 12px;
   border: 1px solid var(--theme-border, #d4d4d4);
   background: var(--theme-surface, #fff);
@@ -3979,6 +4056,7 @@
   font-size: 16px;
   border-radius: 0;
 }
+.feedback-sentiment-btn svg { display: block; }
 .feedback-sentiment-btn:hover { background: var(--theme-bg, #f5f5f5); }
 .feedback-sentiment-btn.active {
   border-color: var(--theme-active, #0078d7);
@@ -4327,6 +4405,11 @@
   flex-direction: column;
   gap: 8px;
   font-size: 12px;
+  min-height: 100%;
+  box-sizing: border-box;
+  /* De lijst en de regels hebben geen eigen tekstkleur: zonder deze regel
+     erfden ze zwart, onleesbaar in een donker thema (#1239). */
+  color: var(--theme-text, #333);
 }
 
 .ks-search {
@@ -4341,7 +4424,9 @@
 }
 
 .ks-list {
-  height: 190px;
+  /* Groeit mee met een groter venster (#1239); 190px is de ondergrens. */
+  flex: 1 1 190px;
+  min-height: 190px;
   overflow-y: auto;
   border: 1px solid var(--theme-border, #d4d4d4);
   background: var(--theme-surface, #fff);
@@ -4494,15 +4579,20 @@
 
 .ks-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
 }
 
+/* De toelichting op een eigen regel onder de knoppen: tussen de knoppen
+   bleef er zo weinig breedte over dat ze per woord afbrak (#1239). */
 .ks-footer-hint {
-  flex: 1;
+  flex: 1 1 100%;
+  order: 1;
   font-size: 11px;
   color: var(--theme-text-secondary, #666);
-  text-align: center;
+  text-align: start;
 }
 
 /* Extensions Panel */
@@ -7159,8 +7249,11 @@ select.ste-field { padding: 2px 4px; cursor: pointer; }
 .markup-statuses-editor .markup-status-set-name.invalid { border-color: #e81123; }
 
 /* Kalibratie: een referentielijn tekenen (#1090). */
-.calibration-row .calibration-draw { white-space: nowrap; flex: none; }
-.calibration-row .calibration-hint { flex: 1; min-width: 0; font-size: 11px; color: var(--theme-text-secondary, #666); margin-inline-start: 6px; }
+/* De knop en zijn uitleg staan onder elkaar: naast elkaar past de uitleg niet
+   in het smalle venster en schuift ze over de knop heen. */
+.calibration-row-draw { flex-direction: column; align-items: flex-start; gap: 4px; }
+.calibration-row .calibration-draw { white-space: nowrap; }
+.calibration-row .calibration-hint { font-size: 11px; color: var(--theme-text-secondary, #666); margin-inline-start: 0; max-width: 100%; }
 
 /* Uitleg over een virusscanner-waarschuwing, één keer bovenaan de release-notes (#761). */
 .wn-virus-notice {
@@ -7174,4 +7267,128 @@ select.ste-field { padding: 2px 4px; cursor: pointer; }
 }
 .wn-virus-notice p {
   margin: 0 0 6px;
+}
+
+/* Nulpunt van de coördinaatlabels. */
+.coord-origin-dialog { min-width: 360px; }
+.coord-origin-body { padding: 8px 4px; display: flex; flex-direction: column; gap: 8px; }
+.coord-origin-state { font-size: 12px; }
+.coord-origin-actions { display: flex; flex-direction: column; gap: 6px; }
+.coord-origin-hint { font-size: 11px; color: var(--theme-text-secondary, #666); }
+.coord-origin-values { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.coord-origin-values > span { flex: 1 0 100%; }
+.coord-origin-values input { width: 90px; }
+
+/* "Don't show this again" in a message (#1317). */
+.message-dialog-dont-show {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--theme-text-secondary);
+  user-select: none;
+}
+
+.message-dialog-dont-show input {
+  margin: 0;
+}
+
+/* The OpenAEC account window. */
+.account-dialog {
+  width: 420px;
+}
+
+.account-content {
+  padding: 14px 16px 6px;
+  font-size: 12px;
+}
+
+.account-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.account-avatar-large {
+  width: 40px;
+  height: 40px;
+  font-size: 15px;
+  flex: none;
+}
+
+.account-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--theme-text, #1e1e1e);
+}
+
+.account-email,
+.account-muted {
+  color: var(--theme-text-secondary, #666);
+}
+
+.account-text {
+  margin: 6px 0 10px;
+  line-height: 1.45;
+}
+
+.account-section-label {
+  margin: 12px 0 4px;
+  font-weight: 600;
+}
+
+.account-environments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--theme-border, #d4d4d4);
+}
+
+.account-environment {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 8px;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+
+.account-environment:hover {
+  background: var(--theme-hover, #e5f1fb);
+}
+
+.account-environment-kind {
+  color: var(--theme-text-secondary, #666);
+}
+
+.account-error {
+  margin: 8px 0;
+  padding: 6px 8px;
+  color: #a4262c;
+  border: 1px solid #a4262c;
+}
+
+.account-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--theme-active, #0078d7);
+  text-decoration: underline;
+}
+
+.account-waiting {
+  padding: 8px 0 12px;
+}
+
+.account-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
 }

@@ -7,10 +7,10 @@ const ImportPanel = lazy(() => import('./ImportPanel.jsx'));
 const ExportPanel = lazy(() => import('./ExportPanel.jsx'));
 const OpenPanel = lazy(() => import('./OpenPanel.jsx'));
 import { openPDFFile } from '../../../pdf/loader.js';
-import { savePDF, savePDFAs } from '../../../pdf/saver.js';
+import { savePDF, savePDFAs } from '../../../pdf/save-commands.js';
 import { ifcxOpslaanLabel, opslaanAlsIfcx } from '../../../pdf/ifcx-opslaan.js';
 import { showPreferencesDialog } from '../../../core/preferences.js';
-import { showDocPropertiesDialog, showNewDocDialog, showPrintDialog } from '../../../ui/chrome/dialogs.js';
+import { showDocPropertiesDialog, showNewDocDialog, selectPrintArea, showPrintDialog } from '../../../ui/chrome/dialogs.js';
 import { hasUnsavedChanges, getUnsavedDocumentNames } from '../../../ui/chrome/tabs.js';
 import { closeWindow, isTauri } from '../../../core/platform.js';
 import { meldSchoonAfsluiten } from '../../../herstel/haken.js';
@@ -38,12 +38,14 @@ function MenuItem(props) {
       class={`app-menu-item${props.active ? ' active' : ''}`}
       id={props.id}
       title={geenWebvariant() ? meldingTekst(i18next.t.bind(i18next), props.label) : undefined}
-      disabled={geenWebvariant() || props.disabled === true}
-      onClick={props.onClick}
+      disabled={geenWebvariant() || props.disabled === true || !!props.binnenkort}
+      classList={{ 'app-menu-item-binnenkort': !!props.binnenkort }}
+      onClick={props.binnenkort ? undefined : props.onClick}
     >
       <span class="app-menu-item-icon" innerHTML={props.icon} />
       <span class="app-menu-item-label">{props.label}</span>
-      <span class="app-menu-item-shortcut">{props.shortcut || ''}</span>
+      {/* Nog niet beschikbaar: "Binnenkort" waar anders de sneltoets staat. */}
+      <span class="app-menu-item-shortcut">{props.binnenkort || props.shortcut || ''}</span>
     </button>
   );
 }
@@ -61,6 +63,7 @@ const ICONS = {
   save: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V7l-4-4z"/><path d="M17 3v4a1 1 0 01-1 1H8"/><path d="M7 14h10v7H7z"/></svg>',
   pdfa: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/><path d="M8 15l2.5 2.5L16 12"/></svg>',
   saveAs: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3H5a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2V7l-4-4z"/><path d="M17 3v4a1 1 0 01-1 1H8"/><path d="M12 12v6m-3-3h6"/></svg>',
+  cloud: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>',
   print: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
   import: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
   export: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
@@ -108,6 +111,12 @@ export default function AppMenu() {
     // per-tab close that normally saves the Reader Mode positions never
     // runs. Save them here, for the documents whose tracking is on.
     await persistAllReaderPositions();
+    // Likewise the last view of every open file (#1245).
+    try {
+      (await import('../../../pdf/last-view-app.js')).rememberAllLastViews();
+    } catch (e) {
+      console.warn('[last-view] not stored:', e);
+    }
     // De gebruiker koos afsluiten (en verwerpt wat niet is opgeslagen): een
     // nette afsluiting, de herstelmomentopnamen mogen weg.
     await meldSchoonAfsluiten();
@@ -146,9 +155,11 @@ export default function AppMenu() {
             <MenuItem icon={ICONS.save} label={t('save')} shortcut={sneltoetsVoor('file.save')} disabled={state.documents[state.activeDocumentIndex]?.hostAlleenLezen === true} onClick={() => actionAndClose(savePDF)} />
             <MenuItem icon={ICONS.saveAs} label={t('saveAs')} shortcut={sneltoetsVoor('file.saveAs')} onClick={() => actionAndClose(savePDFAs)} />
             <MenuItem icon={ICONS.saveAs} label={t('saveFlattenedCopy')} onClick={() => actionAndClose(() => import('../../../../markset/flattened-copy.js').then((m) => m.saveFlattenedCopy()))} /> {/* Markset */}
+            {/* Markset: no "Save in the SuperCloud" (no OpenAEC account). */}
             <MenuItem id="menu-save-as-ifcx" icon={ICONS.saveAs} label={ifcxOpslaanLabel(t('saveAs'))} disabled={!state.documents[state.activeDocumentIndex]} onClick={() => actionAndClose(opslaanAlsIfcx)} />
             <MenuItem id="menu-pdfa" icon={ICONS.pdfa} label={t('pdfa')} disabled={!state.documents[state.activeDocumentIndex]} onClick={() => actionAndClose(() => openDialog('pdfa'))} />
             <MenuItem id="menu-print" icon={ICONS.print} label={t('print')} shortcut={sneltoetsVoor('file.print')} onClick={() => actionAndClose(showPrintDialog)} />
+            <Show when={isTauri()}><MenuItem id="menu-print-area" icon={ICONS.print} label={t('dialogs:print.selectArea')} disabled={!state.documents[state.activeDocumentIndex]?.pdfDoc} onClick={() => actionAndClose(selectPrintArea)} /></Show>
             <Divider />
             <MenuItem icon={ICONS.annotateScreenshot} label={t('annotateScreenshot')} onClick={() => actionAndClose(() => import('../../../tools/screenshot-annotate.js').then((m) => m.annotateClipboardScreenshot()))} />
             <Divider />

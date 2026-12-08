@@ -1,6 +1,8 @@
+import { zetCalloutLeider, zetCalloutRotatie } from './callout-draaien.js';
 import { HANDLE_TYPES } from '../core/constants.js';
 import { state } from '../core/state.js';
 import { snapAngle } from '../utils/helpers.js';
+import { knoopHoekSnap } from './knoop-hoeksnap.js';
 import { calculateDistance, calculateArea, calculatePerimeter, formatMeasurement, maatlijnTekst, snapDistanceTo10, herberekenVlakMaat, syncSpotCoord } from './measurement.js';
 import { isSpotCoord } from './spot-coord.js';
 import { handleAnchors, lineEndForDotTarget, resolveParams } from './stavenreeks.js';
@@ -69,8 +71,9 @@ export function syncMeasurementAfterEdit(ann) {
     // Same routine as a grip edit, so an area with its own scale keeps it (#536).
     herberekenVlakMaat(ann);
   } else if (ann.type === 'measurePerimeter' && Array.isArray(ann.points) && ann.points.length >= 2) {
-    const r = calculatePerimeter(ann.points, ann.page);
+    const r = calculatePerimeter(ann.points, ann.page, ann);
     ann.measureValue = r.value;
+    ann.measurePixels = r.pixels;
     ann.measureUnit = r.unit;
     ann.measureText = formatMeasurement(r);
   }
@@ -81,52 +84,9 @@ export function syncMeasurementAfterEdit(ann) {
 //   - Arrow to the side → horizontal arm from left/right edge at vertical center
 //   - Arrow above/below → vertical arm from top/bottom edge at horizontal center
 export function recalcCalloutLeader(annotation) {
-  const boxW = annotation.width || 150;
-  const boxH = annotation.height || 50;
-  const arrowX = annotation.arrowX !== undefined ? annotation.arrowX : annotation.x - 60;
-  const arrowY = annotation.arrowY !== undefined ? annotation.arrowY : annotation.y + boxH;
-
-  const boxCenterX = annotation.x + boxW / 2;
-  const boxCenterY = annotation.y + boxH / 2;
-
-  // How far the arrow is outside the box span in each axis
-  const hDist = arrowX < annotation.x ? annotation.x - arrowX :
-                arrowX > annotation.x + boxW ? arrowX - (annotation.x + boxW) : 0;
-  const vDist = arrowY < annotation.y ? annotation.y - arrowY :
-                arrowY > annotation.y + boxH ? arrowY - (annotation.y + boxH) : 0;
-
-  // Determine current mode, with hysteresis to prevent flickering
-  const wasVertical = annotation._leaderVertical;
-  const threshold = 20;
-  let useVertical;
-  if (wasVertical) {
-    // Currently vertical — only switch to horizontal if hDist exceeds vDist by threshold
-    useVertical = !(hDist > vDist + threshold);
-  } else {
-    // Currently horizontal — only switch to vertical if vDist exceeds hDist by threshold
-    useVertical = vDist > hDist + threshold;
-  }
-  annotation._leaderVertical = useVertical;
-
-  if (!useVertical) {
-    // Arrow is more to the side → horizontal arm from left/right edge, vertical center
-    const isLeft = arrowX < boxCenterX;
-    annotation.armOriginX = isLeft ? annotation.x : annotation.x + boxW;
-    annotation.armOriginY = boxCenterY;
-
-    const armLen = Math.min(30, Math.abs(arrowX - annotation.armOriginX) * 0.4);
-    annotation.kneeX = isLeft ? annotation.armOriginX - armLen : annotation.armOriginX + armLen;
-    annotation.kneeY = annotation.armOriginY;
-  } else {
-    // Arrow is more above/below → vertical arm from top/bottom edge, horizontal center
-    const isAbove = arrowY < boxCenterY;
-    annotation.armOriginX = boxCenterX;
-    annotation.armOriginY = isAbove ? annotation.y : annotation.y + boxH;
-
-    const armLen = Math.min(30, Math.abs(arrowY - annotation.armOriginY) * 0.4);
-    annotation.kneeX = annotation.armOriginX;
-    annotation.kneeY = isAbove ? annotation.armOriginY - armLen : annotation.armOriginY + armLen;
-  }
+  // In het stelsel van de doos, zodat de lijn ook op een gedraaide doos
+  // aan de rand begint (callout-draaien.js, #1240).
+  zetCalloutLeider(annotation);
 }
 
 // Schaal een rechthoek-vorm met een maatgreep via de gedeelde regel uit
@@ -156,6 +116,7 @@ function _schaalMetGreep(annotation, handleType, deltaX, deltaY, originalAnn, op
       minHoogte: opties.minHoogte,
       vasteVerhouding: !!opties.vasteVerhouding,
       verhouding: opties.verhouding,
+      vanuitMidden: !!opties.vanuitMidden,
     },
   );
   annotation.x = r.x;
@@ -169,6 +130,23 @@ function _schaalMetGreep(annotation, handleType, deltaX, deltaY, originalAnn, op
 // maat getekend en krijgt van getAnnotationHandles geen maatgrepen; deze tak
 // is alleen nog bereikbaar voor programmatische aanroepen.
 export const COMMENT_MIN_MAAT_PT = 20;
+
+const _HOEKGREPEN = new Set([
+  HANDLE_TYPES.TOP_LEFT, HANDLE_TYPES.TOP_RIGHT, HANDLE_TYPES.BOTTOM_LEFT, HANDLE_TYPES.BOTTOM_RIGHT,
+]);
+
+/**
+ * Voorkeur "Hoekgrepen behouden de verhouding" (#1323, standaard uit): een
+ * hoekgreep houdt de verhouding vast, Shift maakt hem vrij en Ctrl schaalt
+ * vanuit het midden. Zijgrepen rekken uit zoals altijd. Uit: het gedrag van
+ * voorheen (`eigenVast`: Shift of een vastgezette verhouding).
+ */
+export function hoekGreepStand({ greep, shift, ctrl, eigenVast, vergrendeld = false, voorkeuren }) {
+  if (!_HOEKGREPEN.has(greep) || voorkeuren?.cornerHandlesKeepRatio !== true) {
+    return { vasteVerhouding: !!eigenVast, vanuitMidden: false };
+  }
+  return { vasteVerhouding: !shift || !!vergrendeld, vanuitMidden: !!ctrl };
+}
 
 const _MAATGREPEN = new Set([
   HANDLE_TYPES.TOP_LEFT, HANDLE_TYPES.TOP_RIGHT, HANDLE_TYPES.BOTTOM_LEFT, HANDLE_TYPES.BOTTOM_RIGHT,
@@ -327,6 +305,35 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
     return;
   }
 
+  // Textbox leader tip/knee drag: update only that point on the matching leader.
+  if ((annotation.type === 'textbox' || annotation.type === 'callout') && typeof handleType === 'string' &&
+      (handleType.startsWith(HANDLE_TYPES.LEADER_TIP + '_') ||
+       handleType.startsWith(HANDLE_TYPES.LEADER_KNEE + '_'))) {
+    const isTip = handleType.startsWith(HANDLE_TYPES.LEADER_TIP + '_');
+    const prefix = isTip ? (HANDLE_TYPES.LEADER_TIP + '_') : (HANDLE_TYPES.LEADER_KNEE + '_');
+    const leaderId = handleType.substring(prefix.length);
+    const origLeaders = Array.isArray(originalAnn.leaders) ? originalAnn.leaders : [];
+    const newLeaders = origLeaders.map(l => ({ ...l }));
+    const idx = newLeaders.findIndex(l => l.id === leaderId);
+    // Shift held → ortho-snap: constrain delta to dominant axis (horizontal or vertical)
+    let dx = deltaX, dy = deltaY;
+    if (state.shiftKeyPressed) {
+      if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0;
+    }
+    if (idx >= 0) {
+      if (isTip) {
+        newLeaders[idx].tipX = origLeaders[idx].tipX + dx;
+        newLeaders[idx].tipY = origLeaders[idx].tipY + dy;
+      } else {
+        newLeaders[idx].kneeX = origLeaders[idx].kneeX + dx;
+        newLeaders[idx].kneeY = origLeaders[idx].kneeY + dy;
+      }
+    }
+    annotation.leaders = newLeaders;
+    annotation.modifiedAt = new Date().toISOString();
+    return;
+  }
+
   switch (annotation.type) {
     case 'box':
     case 'mask':
@@ -354,34 +361,6 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
         }
         return;
       }
-      // Textbox leader tip/knee drag: update only that point on the matching leader.
-      if (annotation.type === 'textbox' && typeof handleType === 'string' &&
-          (handleType.startsWith(HANDLE_TYPES.LEADER_TIP + '_') ||
-           handleType.startsWith(HANDLE_TYPES.LEADER_KNEE + '_'))) {
-        const isTip = handleType.startsWith(HANDLE_TYPES.LEADER_TIP + '_');
-        const prefix = isTip ? (HANDLE_TYPES.LEADER_TIP + '_') : (HANDLE_TYPES.LEADER_KNEE + '_');
-        const leaderId = handleType.substring(prefix.length);
-        const origLeaders = Array.isArray(originalAnn.leaders) ? originalAnn.leaders : [];
-        const newLeaders = origLeaders.map(l => ({ ...l }));
-        const idx = newLeaders.findIndex(l => l.id === leaderId);
-        // Shift held → ortho-snap: constrain delta to dominant axis (horizontal or vertical)
-        let dx = deltaX, dy = deltaY;
-        if (state.shiftKeyPressed) {
-          if (Math.abs(dx) >= Math.abs(dy)) dy = 0; else dx = 0;
-        }
-        if (idx >= 0) {
-          if (isTip) {
-            newLeaders[idx].tipX = origLeaders[idx].tipX + dx;
-            newLeaders[idx].tipY = origLeaders[idx].tipY + dy;
-          } else {
-            newLeaders[idx].kneeX = origLeaders[idx].kneeX + dx;
-            newLeaders[idx].kneeY = origLeaders[idx].kneeY + dy;
-          }
-        }
-        annotation.leaders = newLeaders;
-        annotation.modifiedAt = new Date().toISOString();
-        return;
-      }
       if (_MAATGREPEN.has(handleType)) {
         // Rechthoek, ellips, wolk, maskeer-, markerings- en redactievlak mogen
         // willekeurig klein worden (alleen de technische ondergrens; de
@@ -389,7 +368,13 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
         // een eigen ondergrens: er moet één teken op één regel in passen —
         // afgeleid van de lettergrootte, niet een vast aantal punten.
         const tbMin = annotation.type === 'textbox' ? tekstvakMinimum(originalAnn) : null;
-        _schaalMetGreep(annotation, handleType, deltaX, deltaY, originalAnn, tbMin || {});
+        // Hoekgreep met de voorkeur van #1323: verhouding vast, Ctrl vanuit het midden.
+        const vormHoek = hoekGreepStand({ greep: handleType, shift: shiftKey, ctrl: ctrlKey, eigenVast: false,
+          voorkeuren: state.preferences });
+        _schaalMetGreep(annotation, handleType, deltaX, deltaY, originalAnn, {
+          ...(tbMin || {}), ...vormHoek,
+          verhouding: veiligeVerhouding(originalAnn.width, originalAnn.height),
+        });
       }
       break;
 
@@ -407,27 +392,19 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
       }
       switch (handleType) {
         case HANDLE_TYPES.CALLOUT_MOVE:
-          // Move entire callout (box + arrow + all points)
-          annotation.x = originalAnn.x + deltaX;
-          annotation.y = originalAnn.y + deltaY;
-          annotation.arrowX = (originalAnn.arrowX || originalAnn.x - 60) + deltaX;
-          annotation.arrowY = (originalAnn.arrowY || originalAnn.y + originalAnn.height) + deltaY;
-          annotation.kneeX = (originalAnn.kneeX || originalAnn.x - 30) + deltaX;
-          annotation.kneeY = (originalAnn.kneeY || originalAnn.y + originalAnn.height / 2) + deltaY;
-          annotation.armOriginX = (originalAnn.armOriginX || originalAnn.x) + deltaX;
-          annotation.armOriginY = (originalAnn.armOriginY || originalAnn.y + originalAnn.height / 2) + deltaY;
+          applyMoveRigid(annotation, deltaX, deltaY, originalAnn);
           break;
         case HANDLE_TYPES.CALLOUT_ARROW:
           // Move arrow tip
-          annotation.arrowX = (originalAnn.arrowX || originalAnn.x - 60) + deltaX;
-          annotation.arrowY = (originalAnn.arrowY || originalAnn.y + originalAnn.height) + deltaY;
+          annotation.arrowX = (originalAnn.arrowX ?? originalAnn.x - 60) + deltaX;
+          annotation.arrowY = (originalAnn.arrowY ?? originalAnn.y + originalAnn.height) + deltaY;
           break;
         case HANDLE_TYPES.CALLOUT_KNEE:
           // Constrain to the arm direction: horizontal arm → move X only, vertical arm → move Y only
           if (annotation._leaderVertical) {
-            annotation.kneeY = (originalAnn.kneeY || originalAnn.y + originalAnn.height / 2) + deltaY;
+            annotation.kneeY = (originalAnn.kneeY ?? originalAnn.y + originalAnn.height / 2) + deltaY;
           } else {
-            annotation.kneeX = (originalAnn.kneeX || originalAnn.x - 30) + deltaX;
+            annotation.kneeX = (originalAnn.kneeX ?? originalAnn.x - 30) + deltaX;
           }
           break;
       }
@@ -810,13 +787,9 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
               return hole.map((p, ni) => {
                 if (ni !== nodeIdx) return keepArc(p, p.x, p.y);
                 let nx = p.x + deltaX, ny = p.y + deltaY;
+                // Shift: het segment naar een buurpunt op de hoekstappen (#1314).
                 if (shiftKey) {
-                  const len = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                  if (len > 0) {
-                    const ang = snapAngle(Math.atan2(deltaY, deltaX) * (180 / Math.PI), 45) * (Math.PI / 180);
-                    nx = p.x + len * Math.cos(ang);
-                    ny = p.y + len * Math.sin(ang);
-                  }
+                  ({ x: nx, y: ny } = knoopHoekSnap(hole, ni, nx, ny, state.preferences?.angleSnapDegrees, true));
                 }
                 return keepArc(p, nx, ny);
               });
@@ -833,14 +806,13 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
             annotation.points = originalAnn.points.map((p, i) => {
               if (i === nodeIdx) {
                 let nx = p.x + deltaX, ny = p.y + deltaY;
-                // Shift key: constrain movement to horizontal/vertical/diagonal
+                // Shift: het segment naar een buurpunt op de hoekstappen,
+                // gemeten vanaf de assen van de pagina (#1314). Voorheen
+                // werd de verplaatsing vanaf de oude plek beperkt, waardoor
+                // het resultaat de helling van de lijn volgde.
                 if (shiftKey) {
-                  const len = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                  if (len > 0) {
-                    const ang = snapAngle(Math.atan2(deltaY, deltaX) * (180 / Math.PI), 45) * (Math.PI / 180);
-                    nx = p.x + len * Math.cos(ang);
-                    ny = p.y + len * Math.sin(ang);
-                  }
+                  const gesloten = annotation.type === 'measureArea' || annotation.type === 'filledArea' || annotation.closed === true;
+                  ({ x: nx, y: ny } = knoopHoekSnap(originalAnn.points, i, nx, ny, state.preferences?.angleSnapDegrees, gesloten));
                 }
                 // Ctrl key: snap segment to previous point to nearest N units (measure types only)
                 if (ctrlKey && (annotation.type === 'measureArea' || annotation.type === 'measurePerimeter')) {
@@ -880,7 +852,7 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
               // Tekst, waarde en eenheid, met de eigen schaal als die er is (#536).
               herberekenVlakMaat(annotation);
             } else if (annotation.type === 'measurePerimeter') {
-              annotation.measureText = formatMeasurement(calculatePerimeter(annotation.points, annotation.page));
+              syncMeasurementAfterEdit(annotation);
             }
           }
         }
@@ -978,8 +950,12 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
       const aspectRatio = veiligeVerhouding(originalAnn.originalWidth, originalAnn.originalHeight)
         || veiligeVerhouding(originalAnn.width, originalAnn.height);
       const isSchaalbalk = annotation.type === 'scaleBar';
+      // Hoekgreep met de voorkeur van #1323 (niet voor de schaalbalk).
+      const beeldHoek = isSchaalbalk ? { vasteVerhouding: !!lockRatio, vanuitMidden: false }
+        : hoekGreepStand({ greep: handleType, shift: shiftKey, ctrl: ctrlKey, eigenVast: lockRatio,
+          vergrendeld: !!annotation.lockAspectRatio, voorkeuren: state.preferences });
       _schaalMetGreep(annotation, handleType, deltaX, deltaY, originalAnn, {
-        vasteVerhouding: !!lockRatio,
+        ...beeldHoek,
         verhouding: aspectRatio,
         minBreedte: isSchaalbalk ? gebiedMinPt : undefined,
       });
@@ -1083,12 +1059,7 @@ export function applyResize(annotation, handleType, deltaX, deltaY, originalAnn,
             if (i === nodeIdx) {
               let nx = p.x + deltaX, ny = p.y + deltaY;
               if (shiftKey) {
-                const len = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-                if (len > 0) {
-                  const ang = snapAngle(Math.atan2(deltaY, deltaX) * (180 / Math.PI), 45) * (Math.PI / 180);
-                  nx = p.x + len * Math.cos(ang);
-                  ny = p.y + len * Math.sin(ang);
-                }
+                ({ x: nx, y: ny } = knoopHoekSnap(originalAnn.points, i, nx, ny, state.preferences?.angleSnapDegrees, originalAnn.closed === true));
               }
               return { x: nx, y: ny };
             }
@@ -1200,7 +1171,9 @@ export function applyMoveGeneric(annotation, dx, dy, source = annotation) {
 export function applyMove(annotation, deltaX, deltaY, source = annotation) {
   if (annotation.locked) return;
 
-  if (annotation.type === 'callout') {
+  if (annotation.type === 'callout' && annotation.leaders?.length) {
+    applyMoveRigid(annotation, deltaX, deltaY, source);
+  } else if (annotation.type === 'callout') {
     // Special semantics: moving a callout moves only the TEXT BOX — the
     // arrow tip stays anchored and the leader is recomputed.
     annotation.x = source.x + deltaX;
@@ -1218,12 +1191,12 @@ export function applyMove(annotation, deltaX, deltaY, source = annotation) {
 // (#928) en uitlijnen op de pagina (#968): daar verhuist de hele markering,
 // niet alleen het tekstvak.
 const _MOVE_CALLOUT_PAIRS = [['arrowX', 'arrowY'], ['kneeX', 'kneeY'], ['armOriginX', 'armOriginY']];
-export function applyMoveRigid(annotation, dx, dy) {
-  if (!annotation || (dx === 0 && dy === 0)) return;
-  applyMoveGeneric(annotation, dx, dy);
+export function applyMoveRigid(annotation, dx, dy, source = annotation) {
+  if (!annotation) return;
+  applyMoveGeneric(annotation, dx, dy, source);
   for (const [kx, ky] of _MOVE_CALLOUT_PAIRS) {
-    if (typeof annotation[kx] === 'number') annotation[kx] += dx;
-    if (typeof annotation[ky] === 'number') annotation[ky] += dy;
+    if (typeof source[kx] === 'number') annotation[kx] = source[kx] + dx;
+    if (typeof source[ky] === 'number') annotation[ky] = source[ky] + dy;
   }
 }
 
@@ -1428,6 +1401,10 @@ export function applyRotation(annotation, mouseX, mouseY, originalAnn) {
 
   if (pointPolygon) {
     rotatePointPolygon(annotation, degrees);
+  } else if (annotation.type === 'callout') {
+    // De draaigreep: doos, knie en pijl samen (#1240). `annotation` is hier
+    // telkens de stand van vóór het slepen, dus de pijl draait één keer mee.
+    zetCalloutRotatie(annotation, degrees);
   } else {
     annotation.rotation = degrees;
   }

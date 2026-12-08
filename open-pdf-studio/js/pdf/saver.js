@@ -1,3 +1,8 @@
+import { syncCloudNote } from '../annotations/cloud-note.js';
+import { boogRechteWolk, boogVrijeWolk, isWolkVeelhoek, isWolkTekstvak, heeftWolkrand, eigenBoog, buitenom } from '../annotations/wolk-boog.js';
+import { leaderAnchor } from '../annotations/linked-leaders.js';
+import { inkStrokes } from '../annotations/ink-strokes.js';
+import { buildGeometricLineAP } from './saver/appearance-vectors.js';
 import { hasPageRotations, rotationRenderCopy } from './saver/rotation-render-copy.js';
 import { isShxTextDictionary } from './shx-text.js';
 import { state, getActiveDocument } from '../core/state.js';
@@ -28,6 +33,7 @@ import { writePageCalibrations } from '../../markset/page-scale-pdf.js'; // Mark
 import { setAnnotIdentity } from '../../markset/annot-identity.js'; // Markset
 import { bouwKnipselAppearance, tekenKnipselInPagina, alInBasis, markeerGebakken, ruimKnipselRestenOp, CATALOGUS_SLEUTEL as KNIPSEL_CATALOGUS } from './saver/vector-snippet.js';
 import { ruimOngebruikteObjectenOpMetPauzes } from './saver/objecten-opruimen.js';
+import { deelResourcesWeer } from './saver/gedeelde-resources.js';
 import { maakOpslagAnnulering, isOpslagGeannuleerd, GEEN_ANNULERING } from './saver/opslag-annuleren.js';
 import { bereidIncrementeelVoor, bouwIncrementeleUpdate, vereistVolledigeHerschrijving, herstelOngewijzigdeOutline } from './saver/incrementeel.js';
 import { schrijfDocumentgegevens } from './saver/documentgegevens-opslaan.js';
@@ -66,7 +72,7 @@ import { opslaanNaarOpslaanAls } from './bestand-openen.js';
 import { hexToRgb, buildBorderStyle, computeAnnotFlags, mapFontToPdfName,
   ensureAcroFormFonts, stripPdfAMetadata, generateAppearanceStream, zetDoorzichtigheidInAp, tekstvakFontDict, boogHoekenNaRotatie,
   randSleutelZonderRand, markeerZonderRand, onzichtbaarVlak, vlakRect, metVulGs, streepOperator } from './saver/utils.js';
-import { eigenVulDekking } from '../annotations/vul-dekking.js';
+import { eigenVulDekking, normaliseerVulkleur } from '../annotations/vul-dekking.js';
 import { saveTextEditsToPages } from './saver/text-edits.js';
 import { isOntbrekendeGlyfenFout, tekensVoorMelding } from '../text/glyf-dekking.js';
 import { tekstOngewijzigd, werkVeldWeergavenBij } from './saver/veld-lettertype.js';
@@ -97,7 +103,7 @@ import { catmullRomSpline } from '../tools/tools/spline-tool.js';
 import { buildFilledAreaAP, buildMeasureAreaAP, buildPolylineMeasureAP,
   buildWallAP, buildCloudAP, buildSplineArrowAP,
   buildStavenreeksAP, buildBetonbalkAP, buildSysteemrasterAP, buildLineAP, calloutLeiderOps, buildPolylineAP, polylijnOmhullende, lijnOmhullende, buildLeiderAP, leiderOmhullende, apLijndikte,
-  cloudRectOutlinePts, cloudPolyOutlinePts, hatchFillOps } from './saver/appearance-vectors.js';
+  cloudRectOutlinePts, cloudPolyOutlinePts, hatchFillOps, wolkRandMarge, wolkVakPadPdf } from './saver/appearance-vectors.js';
 import { veelhoekGrondvorm } from './saver/veelhoek-grondvorm.js';
 import { krommenNaarPdf, VERTICES_TOLERANTIE } from './curve-pdf.js';
 import { flattenPath } from '../annotations/curve-path.js';
@@ -593,6 +599,9 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
       const pageRot = (((page.getRotation().angle) % 360) + 360) % 360;
 
       const pageAnnotations = annotationsByPage[pageNum] || [];
+      for (const ann of pageAnnotations) {
+        if (ann.cloudVertex != null) syncCloudNote(ann, pageAnnotations);
+      }
 
       // DATAVERLIES-WACHTER: annotaties laden lui per pagina, en bij zware
       // bestanden (stempel-extractie) kan dat tientallen seconden duren. Het
@@ -744,7 +753,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
         // returns the annotation unchanged (non-rotated pages untouched).
         // Het vak van een typemachine-tekst eerst op zijn regels (in de
         // weergave, vóór het omrekenen); al het andere blijft hetzelfde object.
-        const annVak = typemachineVoorOpslag(annRaw);
+        const annVak = normaliseerVulkleur(typemachineVoorOpslag(annRaw));
         const ann = pageRot ? remapAnnotationForRotatedPage(annVak, pageRot, cropBox.width, cropBox.height) : annVak;
         const colorArr = hexToColorArray(ann.color || '#000000');
         // Een wipeout-masker tekent de app altijd dekkend; zijn doorzichtigheid
@@ -757,6 +766,14 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
         // OPS_StampName elders in deze saver.
         const fillOpacity = ann.fillOpacity;
         const borderWidth = ann.lineWidth ?? 2;
+        const geometricAP = buildGeometricLineAP({
+          annotation: annVak, lineWidth: apLijndikte(borderWidth, { heeftVulling: false }),
+          strokeColorHex: ann.strokeColor || ann.color,
+          toPdf: p => {
+            const q = pageRot ? _rotVisualMapper(pageRot, cropBox.width, cropBox.height)(p.x, p.y) : p;
+            return { x: convertX(q.x), y: convertY(q.y) };
+          },
+        });
 
         let annotDict;
         // Een origineel dat ongewijzigd blijft staan in plaats van een nieuwe dict.
@@ -1061,7 +1078,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const lineDict = {
               Type: 'Annot',
               Subtype: 'Line',
-              Rect: [rectX1, rectY1, rectX2, rectY2],
+              Rect: geometricAP?.rect || [rectX1, rectY1, rectX2, rectY2],
               L: [x1, y1, x2, y2],
               C: strokeColorArr,
               CA: opacity,
@@ -1073,6 +1090,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
             // Border style
             lineDict.BS = buildBorderStyle(context, borderWidth, ann.borderStyle);
+            if (geometricAP) lineDict.OPS_LinePattern = PDFString.of(ann.borderStyle);
 
             // Arrow line endings (LE)
             if (ann.type === 'arrow') {
@@ -1093,7 +1111,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
             annotDict = context.obj(lineDict);
             // Other viewers do not draw a /Line from /L and /LE themselves.
-            attachVectorAP(context, annotDict, buildLineAP({
+            attachVectorAP(context, annotDict, geometricAP || buildLineAP({
               startX: ann.startX, startY: ann.startY, endX: ann.endX, endY: ann.endY,
               X: convertX, Y: convertY, strokeColorHex: ann.strokeColor || ann.color,
               fillColorHex: isArrow ? (ann.fillColor || ann.strokeColor || ann.color) : null,
@@ -1105,23 +1123,22 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
           case 'draw': {
             // Ink annotation (freehand drawing)
-            if (!ann.path || ann.path.length < 2) continue;
+            if (!ann.path?.length) continue;
 
-            const inkList = [];
-            for (const pt of ann.path) {
-              inkList.push(convertX(pt.x));
-              inkList.push(convertY(pt.y));
-            }
-
-            // Calculate bounding rect
+            const strokes = inkStrokes(ann);
             let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            for (let i = 0; i < inkList.length; i += 2) {
-              minX = Math.min(minX, inkList[i]);
-              maxX = Math.max(maxX, inkList[i]);
-              minY = Math.min(minY, inkList[i + 1]);
-              maxY = Math.max(maxY, inkList[i + 1]);
-            }
-
+            const inkLists = strokes.map(stroke => {
+              const coords = [];
+              for (const pt of stroke.path) {
+                const x = convertX(pt.x), y = convertY(pt.y);
+                coords.push(x, y);
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x);
+                maxY = Math.max(maxY, y);
+              }
+              return coords;
+            });
             const strokeColorArr = ann.strokeColor ? hexToColorArray(ann.strokeColor) : colorArr;
 
             const inkDict = {
@@ -1132,7 +1149,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 const pad = borderWidth + (isGladdeInkt(ann) ? 1 : 0);
                 return [minX - pad, minY - pad, maxX + pad, maxY + pad];
               })(),
-              InkList: [inkList],
+              InkList: inkLists,
               C: strokeColorArr,
               CA: opacity,
               T: pdfTextString(ann.author || 'User'),
@@ -1148,12 +1165,13 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             // tekent de gladde streek met variabele breedte als gevuld vlak.
             // De druk per punt, de minimale breedte en de gladheid gaan in
             // eigen sleutels mee, zodat de streek na heropenen bewerkbaar blijft.
-            Object.assign(inkDict, inktSleutels(ann));
+            Object.assign(inkDict, inktSleutels(strokes[0]));
 
             annotDict = context.obj(inkDict);
-            if (isGladdeInkt(ann)) {
+            if (strokes.length > 1 || ann.path.length === 1 || isGladdeInkt(ann)) {
+              const rgb = hexToRgb(ann.strokeColor || ann.color || '#000000');
               attachVectorAP(context, annotDict, {
-                content: inktAppearanceInhoud(ann, convertX, convertY, hexToRgb(ann.strokeColor || ann.color || '#000000')),
+                content: strokes.map(stroke => inktAppearanceInhoud(stroke, convertX, convertY, rgb)).join(''),
               }, inkDict.Rect);
             }
             break;
@@ -1342,7 +1360,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               Type: 'Annot',
               Subtype: 'PolyLine',
               // Met de verstekpunten van scherpe hoeken: de appearance wordt op de Rect geknipt.
-              Rect: polylijnOmhullende(vertices, apLijndikte(borderWidth, { heeftVulling: false })),
+              Rect: geometricAP?.rect || polylijnOmhullende(vertices, apLijndikte(borderWidth, { heeftVulling: false })),
               Vertices: vertices,
               C: strokeColorArr,
               CA: opacity,
@@ -1353,13 +1371,14 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             };
 
             polylineDict.BS = buildBorderStyle(context, borderWidth, ann.borderStyle);
+            if (geometricAP) polylineDict.OPS_LinePattern = PDFString.of(ann.borderStyle);
             if (plKrommen) {
               polylineDict.OPS_CurveNodes = plKrommen.nodes;
               polylineDict.OPS_Curves = plKrommen.curves;
             }
 
             annotDict = context.obj(polylineDict);
-            attachVectorAP(context, annotDict, buildPolylineAP({
+            attachVectorAP(context, annotDict, geometricAP || buildPolylineAP({
               points: ann.points, X: convertX, Y: convertY,
               strokeColorHex: ann.strokeColor || ann.color, lineWidth: apLijndikte(borderWidth, { heeftVulling: false }), borderStyle: ann.borderStyle,
               padOps: plKrommen ? plKrommen.padOps : undefined,
@@ -1442,7 +1461,15 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               polygonDict.OPS_Subtype = PDFString.of('cloud');
             } else if (ann.type === 'cloudPolyline') {
               polygonDict.OPS_Subtype = PDFString.of('cloudPolyline');
+            } else if (isWolkVeelhoek(ann)) {
+              // Veelhoek met wolkrand (#1334): /BE voor andere programma's, de
+              // eigen sleutel zodat hij hier een veelhoek blijft en geen
+              // rechthoekige wolk wordt.
+              polygonDict.OPS_Subtype = PDFString.of('polygon');
+              polygonDict.BE = { S: 'C', I: 2 };
             }
+            // Eigen booggrootte van de wolk (#1334); zonder blijft de standaard.
+            if (heeftWolkrand(ann) && eigenBoog(ann)) polygonDict.OPS_CloudArc = eigenBoog(ann);
             if (polyRotatie) polygonDict.OPS_Rotation = polyRotatie;
             if (pgKrommen) {
               polygonDict.OPS_CurveNodes = pgKrommen.nodes;
@@ -1488,7 +1515,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const tRect = [Math.min(...xs) - tr - 1, Math.min(...ys) - tr - 1, Math.max(...xs) + tr + 1, Math.max(...ys) + tr + 1];
               annotDict.set(PDFName.of('Rect'), context.obj(tRect));
               attachVectorAP(context, annotDict, { content: stippen }, tRect);
-            } else if (ann.type === 'polygon' && polyVertices.length >= 6) {
+            } else if (ann.type === 'polygon' && !isWolkVeelhoek(ann) && polyVertices.length >= 6) {
               const pgFill = hasFill(ann.fillColor);
               const pgStroke = borderWidth > 0 && hasStroke(ann.strokeColor);
               let pad = '';
@@ -1538,14 +1565,19 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             // Vector /AP so the SCALLOPED cloud outline shows in other viewers.
             // Without it they synthesise a straight-edged polygon from /Vertices
             // and the cloud bumps are lost — issue #256.
-            if (ann.type === 'cloud' || ann.type === 'cloudPolyline') {
+            if (ann.type === 'cloud' || ann.type === 'cloudPolyline' || isWolkVeelhoek(ann)) {
               const canRect = ann.width != null && ann.height != null;
-              const hasPts = Array.isArray(ann.points) && ann.points.length >= 3;
+              // Veelhoek met wolkrand (#1334): de bogen langs zijn zijden, in
+              // de ruimte van `ann`, buitenom gelopen.
+              const vrijePunten = isWolkVeelhoek(ann)
+                ? buitenom(grondvorm.map((pt) => naarPagina(pt.x, pt.y))) : ann.points;
+              const hasPts = Array.isArray(vrijePunten) && vrijePunten.length >= 3;
               const kind = (ann.type === 'cloud' && canRect) ? 'rect' : 'poly';
-              const puff = (ann.cloudIntensity !== undefined && ann.cloudIntensity <= 1) ? 9 : 15;
+              const puff = boogRechteWolk(ann);
+              const boog = boogVrijeWolk(ann);
               const outline = kind === 'rect'
                 ? cloudRectOutlinePts(ann.x, ann.y, ann.width, ann.height, puff)
-                : (hasPts ? cloudPolyOutlinePts(ann.points, true) : null);
+                : (hasPts ? cloudPolyOutlinePts(vrijePunten, true, boog) : null);
               if (outline && outline.length >= 3) {
                 const omtrek = outline.map(draai);
                 const oxs = omtrek.map(p => convertX(p.x));
@@ -1553,7 +1585,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 const cRect = [Math.min(...oxs) - 2, Math.min(...oys) - 2, Math.max(...oxs) + 2, Math.max(...oys) + 2];
                 annotDict.set(PDFName.of('Rect'), context.obj(cRect));
                 const wolkAp = buildCloudAP({
-                  kind, x: ann.x, y: ann.y, w: ann.width, h: ann.height, points: ann.points, puff,
+                  kind, x: ann.x, y: ann.y, w: ann.width, h: ann.height, points: vrijePunten, puff, boog,
                   X: convertX, Y: convertY, fillColorHex: ann.fillColor,
                   strokeColorHex: ann.strokeColor || ann.color || '#000000',
                   lineWidth: borderWidth, borderStyle: ann.borderStyle,
@@ -1607,6 +1639,18 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               y2 = convertY(ann.y);
             }
 
+            // Wolkrand (#1342): de bogen steken buiten het vak. /Rect groeit
+            // rondom met die marge en /RD zegt hoeveel, zoals de PDF-
+            // specificatie dat bij /BE voorschrijft; de loader haalt het vak
+            // er weer uit. Een callout neemt de marge mee in zijn eigen /RD.
+            const ftWolk = isWolkTekstvak(ann);
+            const ftWolkBoog = ftWolk ? boogRechteWolk(ann) : 0;
+            const ftWolkMarge = ftWolk ? wolkRandMarge(ftW, ftH, ftWolkBoog, ann.lineWidth ?? 1) : 0;
+            const ftMetAanhaallijn = ann.type === 'callout' && ann.arrowX !== undefined;
+            if (ftWolkMarge > 0 && !ftMetAanhaallijn) {
+              x1 -= ftWolkMarge; y1 -= ftWolkMarge; x2 += ftWolkMarge; y2 += ftWolkMarge;
+            }
+
             const fontSize = ann.fontSize || 14;
             const textColorArr = ann.textColor ? hexToColorArray(ann.textColor) : [0, 0, 0];
 
@@ -1615,7 +1659,12 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const pdfFontName = defaultFont?.naam || mapFontToPdfName(ann.fontFamily, ann.fontBold, ann.fontItalic);
             // Als PDF-naam ('(' -> #28): /DA is een literal string zonder
             // escapes en een haakje uit een fontnaam sloot hem te vroeg (#555).
-            const da = `${textColorArr[0]} ${textColorArr[1]} ${textColorArr[2]} rg ${PDFName.of(pdfFontName)} ${fontSize} Tf`;
+            // De randkleur als lijnkleur (RG) erbij (#1333): daar leest een ander
+            // programma de rand van een FreeText. Zonder tekende het de rand
+            // zwart zodra het de annotatie na een bewerking opnieuw opbouwde.
+            const daRand = (ann.strokeColor && ann.strokeColor !== 'none' && ann.strokeColor !== 'transparent')
+              ? `${hexToColorArray(ann.strokeColor).join(' ')} RG ` : '';
+            const da = `${daRand}${textColorArr[0]} ${textColorArr[1]} ${textColorArr[2]} rg ${PDFName.of(pdfFontName)} ${fontSize} Tf`;
 
             // FreeText color mapping (must match loader):
             //   C entry  = fill/background color (annot.color in pdf.js)
@@ -1682,6 +1731,11 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             // dezelfde wolkjes houdt.
             if (ann.borderEffect === 'cloudy') {
               annDictObj.BE = { S: 'C', I: ann.cloudIntensity !== undefined ? ann.cloudIntensity : 2 };
+              // Een eigen booggrootte (#1334) gaat mee terug.
+              if (eigenBoog(ann)) annDictObj.OPS_CloudArc = eigenBoog(ann);
+            }
+            if (ftWolkMarge > 0 && !ftMetAanhaallijn) {
+              annDictObj.RD = [ftWolkMarge, ftWolkMarge, ftWolkMarge, ftWolkMarge];
             }
 
             // Callout-specific data (set after context.obj for reliable PDF serialization)
@@ -1702,10 +1756,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const clKoppen = koppenVan(ann);
               const clPad = Math.max(12, clKoppen.headSize / Math.cos(Math.PI / 6) + Math.max(ftBorderWidth, 1));
               const clArmPad = clKoppen.startHead !== 'none' ? clPad : 0;
-              x1 = Math.min(x1, clArrowX - clPad, clKneeX, textConnectionX - clArmPad);
-              y1 = Math.min(y1, clArrowY - clPad, clKneeY, textConnectionY - clArmPad);
-              x2 = Math.max(x2, clArrowX + clPad, clKneeX, textConnectionX + clArmPad);
-              y2 = Math.max(y2, clArrowY + clPad, clKneeY, textConnectionY + clArmPad);
+              x1 = Math.min(x1 - ftWolkMarge, clArrowX - clPad, clKneeX, textConnectionX - clArmPad);
+              y1 = Math.min(y1 - ftWolkMarge, clArrowY - clPad, clKneeY, textConnectionY - clArmPad);
+              x2 = Math.max(x2 + ftWolkMarge, clArrowX + clPad, clKneeX, textConnectionX + clArmPad);
+              y2 = Math.max(y2 + ftWolkMarge, clArrowY + clPad, clKneeY, textConnectionY + clArmPad);
               annDictObj.Rect = [x1, y1, x2, y2];
 
               calloutData = {
@@ -1812,7 +1866,9 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const pageSwapsDims = pageRot === 90 || pageRot === 270;
               const visW = pageSwapsDims ? ftH : ftW;
               const visH = pageSwapsDims ? ftW : ftH;
+              const aparteVakDekking = ftFill && fillOpacity != null && fillOpacity !== opacity;
               const emitFtBox = (bx, by) => {
+                if (aparteVakDekking) ftStreamContent += 'q\n/GSbox gs\n';
                 if (ftFill) {
                   const [fr, fg, fb] = hexToRgb(ann.fillColor);
                   ftStreamContent += `${fr} ${fg} ${fb} rg\n`;
@@ -1820,7 +1876,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 if (ftHasBorder) {
                   ftStreamContent += `${ftBorderWidth} w\n${ftDashOp}${sr} ${sg} ${sb} RG\n`;
                 }
-                ftStreamContent += `${vakPadPdf(bx, by, visW, visH, vormVan(ann))}\n${ftRectOp}\n`;
+                // Met wolkrand (#1342) het gebolde pad, zoals het scherm.
+                const vakPad = ftWolk ? wolkVakPadPdf(bx, by, visW, visH, ftWolkBoog) : vakPadPdf(bx, by, visW, visH, vormVan(ann));
+                ftStreamContent += `${vakPad}\n${ftRectOp}\n`;
+                if (aparteVakDekking) ftStreamContent += 'Q\n';
               };
               // Wrap in a transform whenever the content is rotated in PDF
               // space OR the page itself is rotated (then the visual box dims
@@ -1996,7 +2055,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 BBox: [x1, y1, x2, y2],
                 Matrix: [1, 0, 0, 1, -x1, -y1],
                 Resources: context.obj({
-                  Font: context.obj(ftFontResources)
+                  Font: context.obj(ftFontResources),
+                  ...(aparteVakDekking ? { ExtGState: context.obj({ GSbox: { ca: fillOpacity } }) } : {}),
                 })
               };
 
@@ -3185,6 +3245,9 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             }
             // Join per uiteinde uit (#476): alleen als een uiteinde afwijkt.
             schrijfWandJoinMeta(annotDict, ann);
+            // Gehoste openingen (#1229): de lijst reist mee, zodat deur en
+            // raam na heropenen weer bij de wand horen.
+            schrijfPlattegrondMeta(annotDict, ann, context, convertX, convertY);
             // Vector /AP so the wall BODY (thickness band + material fill/hatch
             // + outline) shows in other viewers instead of just the thin
             // centreline — issue #256. The band + material are resolved with the
@@ -3218,7 +3281,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 const wRect = [Math.min(...bxs) - 2, Math.min(...bys) - 2, Math.max(...bxs) + 2, Math.max(...bys) + 2];
                 annotDict.set(PDFName.of('Rect'), context.obj(wRect));
                 attachVectorAP(context, annotDict, buildWallAP({
-                  bandPoints: band, outlineSegments: wallShape.lijnen, X: convertX, Y: convertY,
+                  bandPoints: band, bandPieces: wallShape.stukken,
+                  outlineSegments: wallShape.lijnen, X: convertX, Y: convertY,
                   strokeColorHex: ann.strokeColor || ann.color || '#000000', lineWidth: borderWidth,
                   fillBgHex: fillBg, hatchPattern: wHatch, hatchColorHex: wHatchColor,
                   hatchScale: wHatchScale, hatchAngle: wHatchAngle,
@@ -3427,7 +3491,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
           // Een vorm met aparte dekking voor lijn en vulling (#685) krijgt /ca
           // op de vul-dekking in dezelfde graphics-state.
           zetDoorzichtigheidInAp(context, annotDict, opacity, {
-            alsGroep: ann.type === 'arrow', blendMode: ann.blendMode, vulOpacity: eigenVulDekking(ann),
+            alsGroep: ann.type === 'arrow',
+            // De Highlight-appearance stelt de mengmodus al bij het vullen in.
+            blendMode: ann.type === 'textHighlight' || ann.type === 'highlight' ? null : ann.blendMode,
+            vulOpacity: eigenVulDekking(ann),
           });
         }
 
@@ -3547,28 +3614,14 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
         // Textbox leaders: emit one PolyLine annotation per leader, linked
         // back to the textbox via /IRT for round-trip support.
-        if (parentAnnotRef && ann.type === 'textbox' &&
+        if (parentAnnotRef && (ann.type === 'textbox' || ann.type === 'callout') &&
             Array.isArray(ann.leaders) && ann.leaders.length > 0) {
-          const _bw = ann.width || 150;
-          const _bh = ann.height || 50;
-          const _box = { x: ann.x, y: ann.y, width: _bw, height: _bh };
           const _lwLdr = (ann.lineWidth !== undefined ? ann.lineWidth : 1) || 1; // zoals het scherm (drawTextboxLeader)
           const _strokeArr = ann.strokeColor && hasStroke(ann.strokeColor)
             ? hexToColorArray(ann.strokeColor)
             : (ann.color ? hexToColorArray(ann.color) : [0, 0, 0]);
           for (const leader of ann.leaders) {
-            // Pick anchor side (top/right/bottom/left midpoint nearest knee) — same as renderer
-            const cs = [
-              { x: _box.x + _bw / 2, y: _box.y },
-              { x: _box.x + _bw,     y: _box.y + _bh / 2 },
-              { x: _box.x + _bw / 2, y: _box.y + _bh },
-              { x: _box.x,           y: _box.y + _bh / 2 },
-            ];
-            let aBest = cs[0], bestD = Infinity;
-            for (const c of cs) {
-              const d = (c.x - leader.kneeX) * (c.x - leader.kneeX) + (c.y - leader.kneeY) * (c.y - leader.kneeY);
-              if (d < bestD) { bestD = d; aBest = c; }
-            }
+            const aBest = leaderAnchor(ann, leader);
             const aPdf = [convertX(aBest.x), convertY(aBest.y)];
             const kPdf = [convertX(leader.kneeX), convertY(leader.kneeY)];
             const tPdf = [convertX(leader.tipX), convertY(leader.tipY)];
@@ -3590,6 +3643,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               F: computeAnnotFlags(ann),
               OPS_Subtype: PDFString.of('textboxLeader'),
               OPS_LeaderId: pdfTextString(leader.id || ''),
+              ...(leader.anchorNode && { OPS_LeaderAnchor: pdfTextString(leader.anchorNode) }),
             });
             ldrDict.set(PDFName.of('LE'), context.obj([PDFName.of('None'), PDFName.of(endStyle)]));
             ldrDict.set(PDFName.of('IRT'), parentAnnotRef);
@@ -3673,6 +3727,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
 
       // Save named line-style presets into the catalog (travel with the PDF)
       saveStylePresetsToCatalog(pdfDocLib, activeDoc.stylePresets || null);
+      if (activeDoc.pdfContentView !== undefined) {
+        const { writeContentView } = await import('./saver/content-view.js');
+        writeContentView(pdfDocLib, activeDoc.pdfContentView);
+      }
 
       // Goedkeuringsaanvragen (#651) gaan mee in het bestand. Een echte save
       // van een inhoudelijk gewijzigd document vervangt de lopende aanvragen.
@@ -3741,6 +3799,11 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
     } catch (err) {
       console.warn('[saver] calibration viewports skipped:', err?.message || err);
     }
+    // Elke pagina die pdf-lib aanraakte (annotaties, stempels, kop-/voetteksten)
+    // draagt een gedeeld /Resources-woordenboek nu als eigen kopie; zonder dit
+    // schrijft een tekeningenset het één keer per pagina weg.
+    deelResourcesWeer(pdfDocLib);
+
     // Alles vlakken (#615): het document zoals het opgeslagen zou worden,
     // zonder het weg te schrijven.
     if (alleenAnnotaties) return { pdfDocLib, eersteNieuwObject };
@@ -4177,7 +4240,16 @@ export async function savePDFAs(doc = getActiveDocument(), explicitPath = null, 
   const currentPath = doc?.filePath;
   let map = null;
   if (!explicitPath && doc?.isUntitled && !doc._voorgesteldeMap) {
-    try { map = await window.__TAURI__?.path?.documentDir?.(); } catch { map = null; }
+    // De map van de laatste keer Opslaan als (#1245), anders Documenten.
+    if (isTauri()) {
+      try {
+        const { saveAsStartFolder, readLastSaveFolder } = await import('../core/dialog-folder.js');
+        map = saveAsStartFolder({ lastSave: readLastSaveFolder() });
+      } catch { map = null; }
+    }
+    if (!map) {
+      try { map = await window.__TAURI__?.path?.documentDir?.(); } catch { map = null; }
+    }
   }
   let savePath = explicitPath;
   if (!savePath) {
@@ -4199,6 +4271,14 @@ export async function savePDFAs(doc = getActiveDocument(), explicitPath = null, 
     const tempPath = (doc?.isUntitled || doc?._renderTemp) ? currentPath : null;
     const previousTarget = doc?.saveTargetPath || currentPath;
     const success = await savePDF(savePath, opties, doc);
+    // De map die de gebruiker in het venster koos, is de startmap van het
+    // volgende Openen en van Opslaan als voor een document zonder eigen
+    // bestand (#1245). Alleen op het bureaublad heeft een venster een map.
+    if (success && !explicitPath && isTauri()) {
+      try {
+        (await import('../core/dialog-folder.js')).rememberSaveFolder(savePath);
+      } catch (e) { console.warn('[save-as] folder not remembered:', e); }
+    }
     // Opgeslagen: het document staat nu in een bestand dat de app kon
     // schrijven, dus niet langer alleen-lezen geopend (#1005).
     if (success && doc) doc.bestandAlleenLezen = null;

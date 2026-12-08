@@ -52,6 +52,10 @@
     "fillOpacity": "Vuldekking",
     "strokeOpacity": "Lijndekking",
     "borderStyle": "Randstijl",
+    "borderEffect": "Randeffect",
+    "borderEffectNone": "Geen",
+    "borderEffectCloud": "Wolk",
+    "cloudArcSize": "Booggrootte",
     "cross": "Kruis",
     "crossHint": "Tekent een kruis in de rechthoek, cirkel of ellips (bijv. een sparing)",
     "lineContinue": "Doorgaan (aaneengesloten lijnen)",
@@ -152,6 +156,8 @@
     "iconTag": "Label"
   },
   "stylePresets": {
+    "stylePainter": "Stijlkwast",
+    "stylePainterHint": "Beweeg over annotaties om de gekopieerde stijl toe te passen. Esc of rechtsklikken stopt de stijlkwast.",
     "label": "Lijnstijl",
     "applyPlaceholder": "Stijl toepassen…",
     "noPresets": "Geen opgeslagen stijlen",
@@ -424,11 +430,13 @@
     "portfolio": "PDF-portfolio",
     "recognizeForm": "Formuliervelden herkennen",
     "toolSets": "Werkkist",
+    "stamps": "Stempels",
     "layersSetDefault": "Als standaard instellen",
     "layersSetDefaultTitle": "De huidige zichtbaarheid van de lagen bewaren als standaardstand van het document. Die wordt bij de volgende keer opslaan in het bestand geschreven.",
     "layersDefaultPending": "Wordt bij opslaan de standaard",
     "layerLocked": "Vergrendelde laag: kan niet aan of uit worden gezet",
-    "layerRadioGroup": "Keuzegroep: deze laag aanzetten zet de andere lagen van de groep uit"
+    "layerRadioGroup": "Keuzegroep: deze laag aanzetten zet de andere lagen van de groep uit",
+    "thumbnailColumns": "Miniatuurkolommen"
   },
   "scaleBar": {
     "title": "Schaalbalk",
@@ -605,6 +613,12 @@
     "joinHint": "Uit: dit uiteinde van de wand wordt nooit verstekt, als T aangesloten of afgekapt tegen een andere wand; het houdt een stompe kap waar het getekend is.",
     "title": "Wand",
     "thickness": "Dikte (mm)",
+    "thicknessPreset": "Standaarddikte",
+    "thicknessCustom": "Eigen maat",
+    "kinds": {
+      "partition": "scheidingswand",
+      "cmu": "betonblok (CMU)"
+    },
     "material": "Materiaal",
     "insulationMaterial": "Isolatiemateriaal",
     "materials": {
@@ -860,7 +874,9 @@
       "scheduleTable": "Hoeveelheden-tabel",
       "builtinText": "Tekst",
       "rebarPosition": "Wapeningsstaaf"
-    }
+    },
+    "configImportFailed": "De hoeveelhedeninstellingen konden niet worden geïmporteerd. Kies een geldig ondersteund configuratiebestand.",
+    "configExportFailed": "De hoeveelhedeninstellingen konden niet worden geëxporteerd."
   },
   "parametricSymbol": {
     "defaultTitle": "Parametrisch symbool",
@@ -1081,10 +1097,22 @@
     "total": "In deze groep",
     "pieces": "{{count}} st.",
     "color": "Groepskleur",
-    "name": "Groepsnaam"
+    "name": "Groepsnaam",
+    "size": "Grootte markering"
   },
   "sectionOrder": {
     "reset": "Sectievolgorde herstellen",
     "dragHint": "Klik om in of uit te klappen. Sleep om de sectie te verplaatsen (of Alt+pijl omhoog/omlaag)."
+  },
+  "linePatterns": {
+    "fence-circle": "Hekwerk (cirkel)",
+    "fence-square": "Hekwerk (vierkant)",
+    "gas": "Gas",
+    "hot-water": "Warm water",
+    "zigzag": "Zigzag",
+    "insulation": "Isolatie",
+    "double": "Dubbel",
+    "tracks": "Spoor",
+    "road": "Weg"
   }
 }

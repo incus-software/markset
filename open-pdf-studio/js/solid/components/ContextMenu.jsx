@@ -19,6 +19,7 @@ import {
 } from '../data/contextMenuIcons.js';
 
 import { state, getActiveDocument, clearSelection, isSelected } from '../../core/state.js';
+import { markeerKleur } from '../../text/tekst-markeren.js';
 import { showProperties, hideProperties } from '../../ui/panels/properties-panel.js';
 import { selecteerRuimteVanTag } from '../../plattegrond/ruimte-selectie.js';
 import { redrawAnnotations, redrawContinuous } from '../../annotations/rendering.js';
@@ -1382,6 +1383,15 @@ function ThumbnailMenuContent() {
       <Separator />
 
       <MenuItem label={t('thumbnail.pageLabels')} onClick={() => openDialog('page-labels')} />
+      {/* Bladwijzers voor de geselecteerde pagina's, met de paginanaam als titel (#1243). */}
+      <MenuItem
+        label={isMulti() ? t('thumbnail.addBookmarksMulti', { count: count() }) : t('thumbnail.addBookmarks')}
+        disabled={isPdfAReadOnly()}
+        onClick={async () => {
+          const kies = isMulti() ? pages() : [pageNum()];
+          const { voegBladwijzersVanPaginasToe } = await import('../../pdf/bladwijzers-van-paginas.js');
+          await voegBladwijzersVanPaginasToe(kies);
+        }} />
       <MenuItem
         label={isMulti() ? t('thumbnail.setPageScaleMulti', { count: count() }) : t('thumbnail.setPageScale')}
         onClick={() => window.dispatchEvent(new CustomEvent('ops-paginaschaal-bewerk', { detail: { pageNum: pageNum() } }))} />
@@ -1446,7 +1456,7 @@ function TextSelectionMenuContent() {
       <Separator />
 
       <MenuItem label={t('textSelection.highlightSelection')} onClick={() => {
-        createTextMarkupAnnotation('textHighlight', '#FFFF00', 0.3);
+        createTextMarkupAnnotation('textHighlight', markeerKleur(state.preferences), 0.3);
         clearTextSelection();
       }} />
       <MenuItem label={t('textSelection.strikethroughSelection')} onClick={() => {

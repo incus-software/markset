@@ -1,3 +1,5 @@
+import { lijnkleurUitAp, vulkleurUitAp } from './ap-lijnkleur.js';
+import { isGeometricLineStyle } from '../../annotations/geometric-line-styles.js';
 import { parseEditorDom } from '../../text/editor-dom-parse.js';
 import { PDFName, PDFDict, PDFArray, PDFHexString, PDFString, PDFRef } from 'pdf-lib';
 import { pdfNum, pdfColorToHex, mapPdfFontName, inflateBytes, rcLettertype, lijnstijlUitStreep } from './pdf-helpers.js';
@@ -170,8 +172,8 @@ async function extractApAlphas(context, nStream) {
 function leesBlendMode(context, raw) {
   if (raw === undefined || raw === null) return null;
   const v = context.lookup(raw) || raw;
-  if (v instanceof PDFArray) return blendUitPdf(v.asArray().map((x) => String(context.lookup(x) || x)));
-  return blendUitPdf(String(v));
+  if (v instanceof PDFArray) return blendUitPdf(v.asArray().map((x) => String(context.lookup(x) || x)), 'normal');
+  return blendUitPdf(String(v), 'normal');
 }
 
 const TEKSTCORRECTIE_SOORTEN = new Set(['/Caret', '/Highlight', '/Underline', '/StrikeOut', '/Squiggly']);
@@ -313,7 +315,7 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
         const bmDict = leesBlendMode(context, annotDict.get(PDFName.of('BM')));
         if (bmDict) colors.blendMode = bmDict;
       }
-      if (colors.blendMode === 'multiply' && TEKSTCORRECTIE_SOORTEN.has(subtypeName)) delete colors.blendMode;
+      if (colors.blendMode === (subtypeName === '/Highlight' ? 'multiply' : 'normal')) delete colors.blendMode;
 
       // /FillOpacity: niet-standaard sleutel die externe tekenpakketten naast de
       // appearance zetten. Alleen terugval: de appearance hierboven is wat andere
@@ -463,10 +465,12 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
       // Naam, onderwerp en alternatieve tekst, voor ELKE soort (#619; zie
       // loader/annotatie-algemeen.js). /NM en /Subj zijn standaard; voor een
       // alternatieve tekst naast /Contents kent de specificatie geen sleutel.
+      const vertex = pdfNum(context.lookup(annotDict.get(PDFName.of('OPS_CloudVertex'))));
+      if (Number.isInteger(vertex) && vertex >= 0) colors.cloudVertex = vertex;
       const nm = leesTekstString(context, annotDict.get(PDFName.of('NM')));
       if (nm) colors.nm = nm;
       const subj = leesTekstString(context, annotDict.get(PDFName.of('Subj')));
-      if (subj) colors.subj = subj;
+      if (subj !== undefined) colors.subj = subj;
       const altTekst = leesPdfTekst(context, annotDict.get(PDFName.of('OPS_AltText')));
       if (altTekst) colors.opsAltText = altTekst;
       const zoneText = leesPdfTekst(context, annotDict.get(PDFName.of('OPS_SpatialZone')));
@@ -576,9 +580,12 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
       if (opsLidRaw) {
         const lv = leesPdfTekst(context, opsLidRaw);
         if (lv !== undefined) colors.opsLeaderId = lv;
+        const anchor = annotDict.get(PDFName.of('OPS_LeaderAnchor'));
+        if (anchor) colors.opsLeaderAnchor = leesPdfTekst(context, anchor);
       }
       const irtRaw = annotDict.get(PDFName.of('IRT'));
       if (irtRaw) {
+        if (Number.isInteger(irtRaw.objectNumber)) colors.irtId = `${irtRaw.objectNumber}R${irtRaw.generationNumber || ''}`;
         const irt = context.lookup(irtRaw);
         if (irt && typeof irt.get === 'function') {
           const irtRectRaw = irt.get(PDFName.of('Rect'));
@@ -865,6 +872,13 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
         if (bbRect && bbRect.length === 4) colors.bbRect = bbRect;
       }
 
+      // Eigen booggrootte van een wolkrand (#1334).
+      const opsWolkBoogRaw = annotDict.get(PDFName.of('OPS_CloudArc'));
+      if (opsWolkBoogRaw) {
+        const wb = pdfNum(context.lookup(opsWolkBoogRaw) || opsWolkBoogRaw);
+        if (wb !== null && wb > 0) colors.opsCloudArc = wb;
+      }
+
       const opsArRaw = annotDict.get(PDFName.of('OPS_ArcRadius'));
       if (opsArRaw) {
         const ar = pdfNum(context.lookup(opsArRaw) || opsArRaw);
@@ -935,6 +949,10 @@ export async function extractAnnotationColors(pageNum, pdfDoc) {
         const nr = annotDict.get(PDFName.of('OPS_CountNumber'));
         const nv = nr !== undefined ? pdfNum(context.lookup(nr) || nr) : null;
         if (nv !== null) colors.opsCountNumber = nv;
+        // Grootte van de markering (#1235).
+        const ms = annotDict.get(PDFName.of('OPS_MarkerScale'));
+        const mv = ms !== undefined ? pdfNum(context.lookup(ms) || ms) : null;
+        if (mv !== null) colors.opsMarkerScale = mv;
         for (const [sleutel, veld] of [['OPS_CountCategory', 'opsCountCategory'],
           ['OPS_CountCategoryName', 'opsCountCategoryName'],
           ['OPS_MarkerStyle', 'opsMarkerStyle'], ['OPS_SymbolId', 'opsSymbolId']]) {
@@ -1229,6 +1247,13 @@ const result = {};
             }
           }
         }
+      }
+
+      // Standard /BS cannot encode these symbols; /AP carries portable vector
+      // geometry, this validated key restores the editable pattern in OPDS.
+      if (subtypeName === '/Line' || subtypeName === '/PolyLine') {
+        const pattern = decodePdfTextObject(context.lookup(annotDict.get(PDFName.of('OPS_LinePattern'))));
+        if (isGeometricLineStyle(pattern)) colors.borderStyle = pattern;
       }
 
       // IC and type-specific extraction only for shape/text annotations
@@ -1843,10 +1868,11 @@ const result = {};
 
                 // Extract stroke color from content stream (or referenced XObjects)
                 if (!colors.ic) {
-                  let rgMatch = content ? content.match(/([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+RG/) : null;
+                  // Elke vorm waarin een programma de lijnkleur schrijft (ap-lijnkleur.js).
+                  let lijnkleur = lijnkleurUitAp(content);
 
                   // If not found, follow XObject form references (e.g. /Fm0 Do)
-                  if (!rgMatch && content) {
+                  if (!lijnkleur && content) {
                     const xobjMatch = content.match(/\/(\S+)\s+Do/);
                     if (xobjMatch) {
                       try {
@@ -1859,17 +1885,21 @@ const result = {};
                         if (fmStream) {
                           const fmContent = await decodeStream(fmStream);
                           if (fmContent) {
-                            rgMatch = fmContent.match(/([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+RG/);
+                            lijnkleur = lijnkleurUitAp(fmContent);
                           }
                         }
                       } catch (e) { /* ignore XObject extraction errors */ }
                     }
                   }
 
-                  if (rgMatch) {
-                    const r = parseFloat(rgMatch[1]), g = parseFloat(rgMatch[2]), b = parseFloat(rgMatch[3]);
-                    colors.apStrokeColor = `#${Math.round(r * 255).toString(16).padStart(2, '0')}${Math.round(g * 255).toString(16).padStart(2, '0')}${Math.round(b * 255).toString(16).padStart(2, '0')}`;
-                  }
+                  if (lijnkleur) colors.apStrokeColor = lijnkleur;
+                }
+
+                // Achtergrond die alleen in de appearance staat (#1348): een
+                // tekstvak zonder /C waarvan de appearance wel een vak vult.
+                if (!colors.cColor) {
+                  const vulkleur = vulkleurUitAp(content);
+                  if (vulkleur) colors.apFillColor = vulkleur;
                 }
               }
             }

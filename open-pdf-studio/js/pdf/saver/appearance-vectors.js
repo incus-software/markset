@@ -1,3 +1,4 @@
+import { geometricLinePaths, geometricPathsBounds } from '../../annotations/geometric-line-styles.js';
 // Vector appearance-stream (/AP /N) builders for annotation types that OPDS
 // previously wrote WITHOUT an appearance stream. Those types render correctly
 // inside OPDS (own overlay canvas) but were INVISIBLE — or showed only a bare
@@ -14,6 +15,7 @@
 // (wall band polygon, measurement scale) is resolved by the caller and passed
 // in as plain points, so this module stays headless-testable.
 
+import { aantalBogen } from '../../annotations/wolk-boog.js';
 import { hexToRgb } from './utils.js';
 import { ringenRichten, vlakOmhullende } from '../../annotations/vlak-ringen.js';
 import { getHatchLineFamilies } from './hatch-catalog.js';
@@ -173,9 +175,13 @@ function hatchFamilyOps(fam, bounds, scale, rot, center, colorRgb, clip) {
     return s;
   }
 
-  const dash = (fam.dashPattern && fam.dashPattern.length > 0)
-    ? `[${fam.dashPattern.map(d => f(Math.abs(d) * scale)).join(' ')}] 0 d\n`
-    : '[] 0 d\n';
+  const lengths = (fam.dashPattern || []).map(d => Math.abs(d) * scale);
+  const period = lengths.reduce((sum, length) => sum + length, 0) * (lengths.length % 2 ? 2 : 1);
+  // The first endpoint is -halfDiag from the family origin. Compensate for
+  // that distance, just like Canvas lineDashOffset, so joints meet courses
+  // regardless of the different canvas/PDF bounding-box padding.
+  const phase = period > 0 ? ((-halfDiag % period) + period) % period : 0;
+  const dash = `[${lengths.map(f).join(' ')}] ${f(phase)} d\n`;
 
   let s = `${f(colorRgb[0])} ${f(colorRgb[1])} ${f(colorRgb[2])} RG\n${f(lw)} w\n${dash}`;
   for (let i = -numLines; i <= numLines; i++) {
@@ -330,10 +336,36 @@ export function cloudRectOutlinePts(x, y, w, h, puff = 15) {
   return out;
 }
 
+/**
+ * How far the arcs of a rectangular cloud reach outside its box, including
+ * half the line width: the margin a cloudy text box or callout needs around
+ * its /Rect (#1342). Both orientations, so a box on a rotated page fits too.
+ */
+export function wolkRandMarge(w, h, puff = 15, lineWidth = 1) {
+  let over = 0;
+  for (const [bw, bh] of [[w, h], [h, w]]) {
+    const W = klemMaat(bw), H = klemMaat(bh);
+    for (const p of cloudRectOutlinePts(0, 0, W, H, puff)) {
+      over = Math.max(over, -p.x, -p.y, p.x - W, p.y - H);
+    }
+  }
+  return Math.ceil((over + Math.max(lineWidth || 0, 1) / 2) * 100) / 100;
+}
+
+/**
+ * The closed cloud path of a text box in PDF space (#1342): box with its
+ * lower-left corner at (bx, by), w wide and h high, as the screen draws it
+ * (buildCloudPath, y pointing down there). Ready for a paint operator.
+ */
+export function wolkVakPadPdf(bx, by, w, h, puff = 15) {
+  const H = klemMaat(h);
+  const pts = cloudRectOutlinePts(0, 0, w, h, puff);
+  return pts.map((p, i) => `${f(bx + p.x)} ${f(by + H - p.y)} ${i ? 'l' : 'm'}`).join('\n') + '\nh';
+}
+
 // Cloud outline along arbitrary points (mirrors shapes.js buildCloudPolylinePath).
-export function cloudPolyOutlinePts(points, closed = true) {
+export function cloudPolyOutlinePts(points, closed = true, boog) {
   if (!points || points.length < 2) return [];
-  const TARGET_BUMP = 12;
   const out = [];
   const len = closed ? points.length : points.length - 1;
   for (let i = 0; i < len; i++) {
@@ -342,7 +374,7 @@ export function cloudPolyOutlinePts(points, closed = true) {
     const dx = p2.x - p1.x, dy = p2.y - p1.y;
     const edgeLen = Math.hypot(dx, dy);
     if (!(edgeLen >= MIN_VORM_MAAT_PT)) continue; // spiegel van buildCloudPolylinePath
-    const numBumps = Math.max(1, Math.round(edgeLen / (TARGET_BUMP * 1.5)));
+    const numBumps = aantalBogen(edgeLen, boog);
     const bumpRadius = edgeLen / numBumps / 2;
     const angle = Math.atan2(dy, dx);
     for (let j = 0; j < numBumps; j++) {
@@ -584,18 +616,25 @@ export function buildInlineMaatAP({ startX, startY, endX, endY,
 // scherm hem tekent (annotations/wand-vorm.js): geen kap op een verstekt
 // uiteinde, een onderbroken vlaklijn bij een T. Zonder die lijst blijft het
 // de gesloten omtrek van de band.
-export function buildWallAP({ bandPoints, outlineSegments, X, Y, strokeColorHex, lineWidth,
+// `bandPieces` (optioneel): de solide stukken van een wand met gehoste
+// openingen (#1229). Vulling en arcering komen dan per stuk, zodat ze bij de
+// dagkanten stoppen; zonder die lijst is het de hele band.
+export function buildWallAP({ bandPoints, bandPieces, outlineSegments, X, Y, strokeColorHex, lineWidth,
   fillBgHex, hatchPattern, hatchColorHex, hatchScale, hatchAngle }) {
   if (!bandPoints || bandPoints.length < 3) return null;
   const stroke = hexToRgb(strokeColorHex || '#000000');
+  const stukken = (Array.isArray(bandPieces) ? bandPieces : [bandPoints])
+    .filter((stuk) => Array.isArray(stuk) && stuk.length >= 3);
   let s = '';
   if (fillBgHex && fillBgHex !== 'none' && fillBgHex !== 'transparent') {
-    s += solidFillOps(bandPoints, null, hexToRgb(fillBgHex), X, Y);
+    for (const stuk of stukken) s += solidFillOps(stuk, null, hexToRgb(fillBgHex), X, Y);
   }
   if (hatchPattern && hatchPattern !== 'none') {
-    s += hatchFillOps({ points: bandPoints, holes: null, hatchPattern,
-      hatchColorRgb: hexToRgb(hatchColorHex || strokeColorHex || '#000000'),
-      hatchScale, hatchAngle, X, Y });
+    for (const stuk of stukken) {
+      s += hatchFillOps({ points: stuk, holes: null, hatchPattern,
+        hatchColorRgb: hexToRgb(hatchColorHex || strokeColorHex || '#000000'),
+        hatchScale, hatchAngle, X, Y });
+    }
   }
   if (Array.isArray(outlineSegments)) {
     s += `${f(stroke[0])} ${f(stroke[1])} ${f(stroke[2])} RG\n${f(lineWidth ?? 1)} w\n${dashOp('solid')}`;
@@ -839,12 +878,12 @@ export function buildSysteemrasterAP({ geom, X, Y, strokeColorHex, lineWidth }) 
 }
 
 // cloud / cloudPolyline: scalloped outline (optional fill).
-export function buildCloudAP({ kind, x, y, w, h, points, puff, X, Y,
+export function buildCloudAP({ kind, x, y, w, h, points, puff, boog, X, Y,
   fillColorHex, strokeColorHex, lineWidth, borderStyle, heeftRand = true,
   hatchPattern, hatchColorHex, hatchScale, hatchAngle, arceringOps = (ops) => ops }) {
   const outline = kind === 'rect'
     ? cloudRectOutlinePts(x, y, w, h, puff || 15)
-    : cloudPolyOutlinePts(points, true);
+    : cloudPolyOutlinePts(points, true, boog);
   if (!outline || outline.length < 3) return null;
   const stroke = hexToRgb(strokeColorHex || '#000000');
   let s = '';
@@ -1241,3 +1280,16 @@ export function buildStavenreeksAP({ geom, local, strokeColorHex, lineWidth }) {
 
 // Exposed for the caller to build the font resource dict only when needed.
 export const HELV_FONT_NAME = 'Helv';
+
+/** Shared screen geometry, transformed point by point (including CropBox/Rotate). */
+export function buildGeometricLineAP({ annotation, toPdf, strokeColorHex, lineWidth }) {
+  const paths = geometricLinePaths(annotation, lineWidth);
+  if (!paths?.length) return null;
+  const pdfPaths = paths.map(path => path.map(toPdf));
+  const bounds = geometricPathsBounds(pdfPaths, lineWidth);
+  const rgb = hexToRgb(strokeColorHex || '#000000');
+  let content = `${rgb.map(f).join(' ')} RG\n${f(lineWidth)} w\n0 J 1 j\n[] 0 d\n`;
+  for (const path of pdfPaths) content += path.map((p, i) => `${f(p.x)} ${f(p.y)} ${i ? 'l' : 'm'}`).join(' ') + '\n';
+  content += 'S\n';
+  return { content, needsFont: false, rect: [bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height] };
+}

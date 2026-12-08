@@ -1,5 +1,8 @@
 import { readRenderDiagnostics, subscribeRenderDiagnostics } from '../../pdf/render-diagnostics.js';
 import { readableToolName } from '../../../markset/tool-label.js'; // Markset
+import { actualSizeIcon, fitPageIcon, fitWidthIcon } from '../data/ribbonIcons.js';
+import { toggleFullscreen } from '../../ui/chrome/fullscreen.js';
+import { isFullscreen } from '../stores/ribbonStore.js';
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
 import { watchState, onWatchState } from '../../workflows/watch-status.js';
 import { reviewStatus, onReviewStatus } from '../../review/shared-review-status.js';
@@ -99,6 +102,16 @@ async function handleZoomIn() {
   zoomIn();
 }
 
+// 100% en passend, binnen handbereik in de statusbalk (#1311).
+const metToets = (label, id) => { const k = sneltoetsVoor(id); return k ? `${label} (${k})` : label; };
+
+async function zoomStand(welke) {
+  const r = await import('../../pdf/renderer.js');
+  if (welke === 'actual') await r.actualSize();
+  else if (welke === 'width') await r.fitWidth();
+  else await r.fitPage();
+}
+
 async function handleZoomOut() {
   const { zoomOut } = await import('../../pdf/renderer.js');
   zoomOut();
@@ -192,6 +205,7 @@ function McpSignaal(props) {
 export default function StatusBar() {
   const { t } = useTranslation('statusbar');
   const { t: tRibbon } = useTranslation('ribbon');
+  const { t: tCommon } = useTranslation('common');
   // Pagina draaien: dezelfde actie als de knoppen op het lint (Start).
   const draai = async (graden) => {
     // PDF/A opent alleen-lezen: dan blijft de pagina zoals hij is.
@@ -228,6 +242,7 @@ export default function StatusBar() {
   const review = () => { reviewTick(); return reviewStatus(state.documents[state.activeDocumentIndex]?.filePath); };
 
   const toolName = () => {
+    if (state.currentTool === 'stylePainter') return t('properties:stylePresets.stylePainter');
     const key = `tools.${state.currentTool}`;
     const translated = t(key);
     return translated !== key ? translated : readableToolName(state.currentTool); // Markset: no internal ids
@@ -373,6 +388,25 @@ export default function StatusBar() {
             <button class="status-nav-btn" id="status-rotate-right" tabIndex={-1} title={tRibbon('home.rotateRight')} aria-label={tRibbon('home.rotateRight')} onClick={() => draai(90)} innerHTML={rotateRightIcon} />
           </div>
 
+          {/* Markset: no OpenAEC account item. */}
+
+          {/* Volledig scherm binnen handbereik (#1310); F11 doet hetzelfde. */}
+          <div class="status-viewmode-controls status-fullscreen-controls">
+            <button class="status-nav-btn" id="status-fullscreen" tabIndex={-1} classList={{ active: isFullscreen() }}
+              title={`${tRibbon('view.fullscreen')} (F11)`} aria-label={tRibbon('view.fullscreen')} onClick={() => toggleFullscreen()}>
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>
+              </svg>
+            </button>
+          </div>
+
+          {/* 100%, pagina passend en breedte passend (#1311); de sneltoetsen in de titel. */}
+          <div class="status-viewmode-controls status-zoom-fit-controls">
+            <button class="status-nav-btn" id="status-zoom-actual" tabIndex={-1} title={metToets(tRibbon('home.actualSizeLabel', { defaultValue: '100%' }), 'view.actualSize')} aria-label={tRibbon('home.actualSize')} onClick={() => zoomStand('actual')} innerHTML={actualSizeIcon} />
+            <button class="status-nav-btn" id="status-zoom-fit-page" tabIndex={-1} title={metToets(tRibbon('home.fitPageLabel'), 'view.fitPage')} aria-label={tRibbon('home.fitPageLabel')} onClick={() => zoomStand('page')} innerHTML={fitPageIcon} />
+            <button class="status-nav-btn" id="status-zoom-fit-width" tabIndex={-1} title={metToets(tRibbon('home.fitWidth'), 'view.fitWidth')} aria-label={tRibbon('home.fitWidth')} onClick={() => zoomStand('width')} innerHTML={fitWidthIcon} />
+          </div>
+
           <div class="status-zoom-controls">
             <button class="status-nav-btn" tabIndex={-1} title={t('zoomOut')} onClick={handleZoomOut}>
               <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -421,6 +455,12 @@ export default function StatusBar() {
         <Show when={findings().length > 0}>
           <button class="status-nav-btn status-item status-render-findings" tabIndex={-1} onClick={showFinding} title={t('renderDiagnostics.title')}>
             {t('renderDiagnostics.count', { count: findings().length })}
+          </button>
+        </Show>
+        <Show when={getActiveDocument()?.centralReview}>
+          <button class="status-view-rotation status-watch" classList={{ 'status-watch-error': !!getActiveDocument()?.centralReview?.error }}
+            onClick={async () => { const { openDialog } = await import('../stores/dialogStore.js'); openDialog('central-review'); }}>
+            {t('dialogs:centralReview.liveTitle')}: {t(`dialogs:centralReview.${!getActiveDocument()?.centralReview?.connected ? 'liveDisconnected' : getActiveDocument()?.centralReview?.error ? 'liveError' : getActiveDocument()?.centralReview?.pending ? 'livePending' : 'liveConnected'}`)}
           </button>
         </Show>
         <Show when={review()}>

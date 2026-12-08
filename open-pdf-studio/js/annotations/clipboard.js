@@ -17,6 +17,12 @@ import { annotationBounds } from './spatial-index.js';
 import { applyMoveRigid } from './transforms.js';
 import { omhullendKader, centreerVerschuiving, puntOpPagina } from './plak-bij-muis.js';
 import { addToClipboardHistory } from './clipboard-history.js';
+import { shareAnnotationClipboard, refreshAnnotationClipboard } from './window-clipboard.js';
+import { isAlleenLezen } from '../pdf/wachtwoord-pdf.js';
+
+function pasteTargetUnchanged(doc) {
+  return doc && getActiveDocument() === doc && !isAlleenLezen(doc);
+}
 
 // ── Plakken bij de muis (#928) ───────────────────────────────────────────
 // Ctrl+V legt wat geplakt wordt gecentreerd op de muis wanneer de muis boven
@@ -73,7 +79,10 @@ export function copyAnnotation(annotation, { geschiedenis = true } = {}) {
   state._internalCopyAt = Date.now();
   state.clipboardAnnotation = cloneAnnotation(annotation);
   state.clipboardAnnotations = null;
-  if (geschiedenis) addToClipboardHistory([annotation]);
+  if (geschiedenis) {
+    addToClipboardHistory([annotation]);
+    shareAnnotationClipboard([state.clipboardAnnotation]);
+  }
   // Reset the paste cascade so the first paste lands one step from the source
   // and each subsequent paste steps a further step (instead of every paste
   // stacking on the exact same spot, which made repeated Ctrl+V look like it
@@ -105,7 +114,14 @@ export function copyAnnotation(annotation, { geschiedenis = true } = {}) {
 // Paste from clipboard (handles both images and annotations)
 // Triggers a native paste so the 'paste' event handler in keyboard-handlers.js
 // can read clipboardData without requiring the async Clipboard API permission.
-export function pasteFromClipboard() {
+export function pasteFromClipboard({ _synced = false } = {}) {
+  if (!_synced) {
+    const doc=getActiveDocument(), pending=refreshAnnotationClipboard();
+    if (pending) return pending.then(()=>{ if (pasteTargetUnchanged(doc)) pasteFromClipboard({_synced:true}); });
+  } else if (state._internalCopyAt && !(state._appBlurAt > state._internalCopyAt)) {
+    if (state.clipboardAnnotations?.length>1) return pasteAnnotations({_synced:true});
+    if (state.clipboardAnnotation) return pasteAnnotation({_synced:true});
+  }
   if (!getActiveDocument()?.pdfDoc) return;
 
   // Try triggering a native paste event which the handlePaste listener will pick up.
@@ -177,7 +193,12 @@ export function visibleCenterOnPage(pageNum) {
 }
 
 // Paste image from blob
-export async function pasteImageFromBlob(blob) {
+/**
+ * Place an image on the page the user is looking at (under the mouse, else the
+ * centre of the view). `maat` {width, height} gives the size in page units;
+ * without it the image's own pixel size counts, capped for huge images.
+ */
+export async function pasteImageFromBlob(blob, { maat = null } = {}) {
   const imageId = generateImageId();
   const url = URL.createObjectURL(blob);
 
@@ -211,7 +232,11 @@ export async function pasteImageFromBlob(blob) {
   let height = img.naturalHeight;
   const maxSize = 1500;
 
-  if (width > maxSize || height > maxSize) {
+  if (maat && maat.width > 0 && maat.height > 0) {
+    // A screenshot keeps the size of the area it was taken from.
+    width = maat.width;
+    height = maat.height;
+  } else if (width > maxSize || height > maxSize) {
     const ratio = Math.min(maxSize / width, maxSize / height);
     width *= ratio;
     height *= ratio;
@@ -269,7 +294,14 @@ export async function pasteImageFromBlob(blob) {
 }
 
 // Paste annotation from internal clipboard
-export function pasteAnnotation({ bijMuis = true } = {}) {
+export function pasteAnnotation({ bijMuis = true, _synced = false } = {}) {
+  if (!_synced) {
+    const doc=getActiveDocument(), pending=refreshAnnotationClipboard();
+    if (pending) return pending.then(()=>{
+      if (!pasteTargetUnchanged(doc)) return;
+      return state.clipboardAnnotations?.length>1 ? pasteAnnotations({_synced:true}) : pasteAnnotation({bijMuis,_synced:true});
+    });
+  }
   if (!state.clipboardAnnotation || !getActiveDocument()?.pdfDoc) return;
 
   const newAnnotation = cloneAnnotation(state.clipboardAnnotation);
@@ -280,17 +312,7 @@ export function pasteAnnotation({ bijMuis = true } = {}) {
   // met 20 pt (1280 px bij 6400 %) buiten beeld.
   state._pasteSeq = (state._pasteSeq || 0) + 1;
   const off = plakVerschuivingPt(state._pasteSeq, getEffectiveScale());
-  if (newAnnotation.x !== undefined) newAnnotation.x += off;
-  if (newAnnotation.y !== undefined) newAnnotation.y += off;
-  if (newAnnotation.startX !== undefined) newAnnotation.startX += off;
-  if (newAnnotation.startY !== undefined) newAnnotation.startY += off;
-  if (newAnnotation.endX !== undefined) newAnnotation.endX += off;
-  if (newAnnotation.endY !== undefined) newAnnotation.endY += off;
-  if (newAnnotation.centerX !== undefined) newAnnotation.centerX += off;
-  if (newAnnotation.centerY !== undefined) newAnnotation.centerY += off;
-  if (newAnnotation.path) {
-    newAnnotation.path = newAnnotation.path.map(p => ({ x: p.x + off, y: p.y + off }));
-  }
+  applyMoveRigid(newAnnotation, off, off);
 
   // Update page, id, and timestamps
   newAnnotation.id = Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
@@ -339,7 +361,7 @@ export function duplicateAnnotation() {
   // Dupliceren is geen kopieeractie van de gebruiker: niet in de
   // klembordgeschiedenis, en de kopie volgt de cascade, niet de muis.
   copyAnnotation(_dupDoc.selectedAnnotation, { geschiedenis: false });
-  pasteAnnotation({ bijMuis: false });
+  pasteAnnotation({ bijMuis: false, _synced: true });
 }
 
 // Copy multiple annotations to internal clipboard
@@ -351,12 +373,17 @@ export function copyAnnotations(annotations) {
   state.clipboardAnnotations = annotations.map(a => cloneAnnotation(a));
   state.clipboardAnnotation = state.clipboardAnnotations[0]; // backward compat
   addToClipboardHistory(annotations);
+  shareAnnotationClipboard(state.clipboardAnnotations);
   state._pasteSeq = 0; // reset paste cascade (see copyAnnotation)
   updateStatusMessage(`${annotations.length} annotations copied`);
 }
 
 // Paste multiple annotations from internal clipboard
-export function pasteAnnotations() {
+export function pasteAnnotations({ _synced = false } = {}) {
+  if (!_synced) {
+    const doc=getActiveDocument(), pending=refreshAnnotationClipboard();
+    if (pending) return pending.then(()=>{ if (pasteTargetUnchanged(doc)) return pasteAnnotations({_synced:true}); });
+  }
   if (!state.clipboardAnnotations || state.clipboardAnnotations.length === 0) {
     if (state.clipboardAnnotation) {
       pasteAnnotation();
@@ -372,18 +399,7 @@ export function pasteAnnotations() {
   for (const source of state.clipboardAnnotations) {
     const newAnn = cloneAnnotation(source);
 
-    // Offset position
-    if (newAnn.x !== undefined) newAnn.x += off;
-    if (newAnn.y !== undefined) newAnn.y += off;
-    if (newAnn.startX !== undefined) newAnn.startX += off;
-    if (newAnn.startY !== undefined) newAnn.startY += off;
-    if (newAnn.endX !== undefined) newAnn.endX += off;
-    if (newAnn.endY !== undefined) newAnn.endY += off;
-    if (newAnn.centerX !== undefined) newAnn.centerX += off;
-    if (newAnn.centerY !== undefined) newAnn.centerY += off;
-    if (newAnn.path) {
-      newAnn.path = newAnn.path.map(p => ({ x: p.x + off, y: p.y + off }));
-    }
+    applyMoveRigid(newAnn, off, off);
 
     newAnn.id = Date.now().toString(36) + Math.random().toString(36).substr(2, 9);
     newAnn.page = getActiveDocument()?.currentPage || 1;
@@ -437,7 +453,11 @@ export function pasteAnnotations() {
 // markeringen van de ene verdiepings-pagina op de volgende te stempelen.
 // Herhaalbaar: navigeer naar de volgende pagina en plak opnieuw. De gewone
 // Plakken (Ctrl+V, met stap-cascade) blijft onaangetast.
-export function pasteAnnotationsInPlace() {
+export function pasteAnnotationsInPlace({ _synced = false } = {}) {
+  if (!_synced) {
+    const doc=getActiveDocument(), pending=refreshAnnotationClipboard();
+    if (pending) return pending.then(()=>{ if (pasteTargetUnchanged(doc)) return pasteAnnotationsInPlace({_synced:true}); });
+  }
   const doc = getActiveDocument();
   if (!doc?.pdfDoc) return;
 

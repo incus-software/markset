@@ -3,9 +3,15 @@ export interface Preferences {
   theme: string;
   uiScale: number;
 
-  // Weergavemodus waarmee een document opent: 'continuous' (doorlopend,
-  // de standaard voor nieuwe installaties) of 'single' (één pagina).
-  defaultViewMode: 'continuous' | 'single';
+  // Pagina-indeling waarmee een document opent (#1289): 'single' (één
+  // pagina, de standaard), 'continuous' (doorlopend), 'facing' (twee
+  // pagina's naast elkaar, per spread) of 'book' (twee pagina's naast
+  // elkaar, doorlopend). Zie js/core/standaard-weergave.js.
+  defaultViewMode: 'single' | 'continuous' | 'facing' | 'book';
+  // Eenmalige overgang naar enkele pagina als standaard is gedaan.
+  viewModeDefaultSingle: boolean;
+  // Zoom waarmee een document opent: paginavullend, breedtevullend of een vast getal.
+  initialZoom: 'page' | 'width' | number;
   // Voorkeurs-OCR-engine (`<extensie-id>:<id>`), null = ingebouwd (#970).
   ocrEngine?: string | null;
   ocrLanguage: string;
@@ -53,6 +59,7 @@ export interface Preferences {
   moveInferenceParallel: boolean;
   keepToolActive: boolean;
   lineContinue: boolean;
+  wallLocationLine: 'center' | 'left' | 'right';
   ribbonCollapsed: boolean;
 
   // Appearance
@@ -75,6 +82,7 @@ export interface Preferences {
   plainTextFontSize: number; // Markset: Text tool
   plainTextFontFamily: string; // Markset
   plainTextOpacity: number; // Markset
+  textboxAutoFit: boolean;
   textboxFontFamily?: string;
   textboxTextColor?: string;
   textboxFontBold?: boolean;
@@ -161,6 +169,7 @@ export interface Preferences {
   cloudFillNone: boolean;
   cloudStrokeColor: string;
   cloudLineWidth: number;
+  cloudArcSize: number;
   cloudBorderStyle: string;
   cloudOpacity: number;
 
@@ -168,6 +177,7 @@ export interface Preferences {
   cloudPolylineStrokeColor: string;
   cloudPolylineLineWidth: number;
   cloudPolylineOpacity: number;
+  cloudAttachNote: boolean;
 
   // Comment/Note defaults
   commentColor: string;
@@ -248,9 +258,14 @@ export interface Preferences {
   // Behavior
   autoSelectAfterCreate: boolean;
   confirmBeforeDelete: boolean;
+  cornerHandlesKeepRatio: boolean;
+  showReadOnlyNotice: boolean;
   wheelZoomWithoutCtrl: boolean;
+  wheelAutoZoom: boolean;
   reverseWheelZoom: boolean;
   middleDoubleClickFit: boolean;
+  /** Slepen met de rechtermuisknop: alleen het snelmenu, of het blad verschuiven (#1241). */
+  rightButtonDrag: 'menu' | 'pan';
   handClickZoom: boolean;
   ribbonWheelSwitchesTabs: boolean;
   smoothScrolling: boolean;
@@ -262,6 +277,8 @@ export interface Preferences {
   startupTool: 'select' | 'hand';
   restoreLastSession: boolean;
   checkUpdatesOnStartup: boolean; // Markset
+  // Een document heropent met de pagina, zoom en weergave van het sluiten (#1245)
+  reopenAtLastView: boolean;
   dontAskDefaultPdf: boolean;
 
   // Zoeken: doorzoek de PDF-tekst en/of de tekst in annotaties
@@ -277,7 +294,7 @@ export interface Preferences {
   screenshotCustomDpi: number;
   screenshotFormat: 'png' | 'jpeg';
   screenshotJpegQuality: number;
-  screenshotDefaultAction: 'copy' | 'save';
+  screenshotDefaultAction: 'copy' | 'paste' | 'save';
 
   // AI-koppeling: lokale MCP-server voor AI-assistenten (Claude Desktop e.d.)
   mcpEnabled: boolean;
@@ -311,6 +328,8 @@ export interface Preferences {
   leftPanelTab: string;
   leftPanelWidth: number | null;
   propertiesPanelCollapsed: boolean;
+  propertiesPanelWidth: number | null;
+  symbolPaletteWidth: number | null;
   workspaces: Array<{ naam: string; layout: Record<string, unknown> }>;
   activeWorkspace: string;
   propertiesPanelVisible: boolean;

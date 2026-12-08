@@ -316,6 +316,22 @@ export async function kopieerSchermafbeelding(gebied, dpi, lijnkleur) {
   return maat;
 }
 
+/**
+ * Place a capture straight on the page as an image, the same as copying it and
+ * pasting it with Ctrl+V, but without the detour over the clipboard (which is
+ * left alone). The image keeps the size of the area it was taken from.
+ */
+export async function plakSchermafbeelding(gebied, dpi, lijnkleur) {
+  const { canvas, maat } = await renderSchermafbeelding(gebied, dpi, lijnkleur);
+  const blob = await _blob(canvas, 'image/png');
+  const draai = isKwartslag(weergaveRotatie(gebied.doc));
+  const breedte = draai ? gebied.rect.height : gebied.rect.width;
+  const hoogte = draai ? gebied.rect.width : gebied.rect.height;
+  const { pasteImageFromBlob } = await import('../annotations/clipboard.js');
+  await pasteImageFromBlob(blob, { maat: { width: breedte, height: hoogte } });
+  return maat;
+}
+
 /** Suggested save path: the document's folder (desktop) plus the file name. */
 function _voorstelPad(doc, naam) {
   const pad = isTauri() ? doc?.filePath : null;
@@ -367,7 +383,7 @@ function _ruimOverlayOp() {
  * @param {{ snelKopieren?: boolean }} [opties]
  *   snelKopieren: copy at screen resolution straight away, without the dialog.
  */
-export function startRegionScreenshot({ snelKopieren = false } = {}) {
+export function startRegionScreenshot({ snelKopieren = false, onSelect = null } = {}) {
   const doc = getActiveDocument();
   const kader = document.getElementById('pdf-container');
   if (!doc?.pdfDoc || !kader) {
@@ -391,6 +407,11 @@ export function startRegionScreenshot({ snelKopieren = false } = {}) {
       const gebied = gebiedVanSelectie(selectie, doc);
       if (!gebied) {
         updateStatusMessage(i18next.t('dialogs:screenshot.notOnPage'));
+        return;
+      }
+      if (getActiveDocument() !== doc) return;
+      if (onSelect) {
+        onSelect(gebied);
         return;
       }
       if (snelKopieren) {
