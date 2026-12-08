@@ -8,7 +8,7 @@ import { visibleCenterOnPage } from './clipboard.js';
 import { readBinaryFile } from '../core/platform.js';
 import i18next from '../i18n/config.js';
 import { layerForNewAnnotation } from './annotatie-lagen.js';
-import { laadAfbeeldingBytes, AFBEELDING_EXTENSIES } from './afbeelding-bron.js';
+import { laadAfbeeldingBytes, AFBEELDING_EXTENSIES, isAfbeeldingPad } from './afbeelding-bron.js';
 import { plaatsingsPagina } from './plaatsingspagina.js';
 
 // (Re)load the bitmap for an image annotation from a file path into the
@@ -16,6 +16,9 @@ import { plaatsingsPagina } from './plaatsingspagina.js';
 // and after document open, so the annotation always shows the CURRENT file.
 // Also used by the custom stamp from an image (stamps.js, #749).
 export async function laadAfbeeldingUitPad(filePath) {
+  // Markset: the path can come from a PDF someone sent (a linked image is
+  // refreshed on open), so only an image file is ever granted and read.
+  if (!isAfbeeldingPad(filePath)) throw new Error('a linked image must be an image file');
   // Paths restored from a saved PDF are outside the fs-plugin scope until
   // granted (same mechanism the MCP bridge uses for arbitrary paths).
   try { await window.__TAURI__?.core?.invoke('allow_fs_scope', { path: filePath }); } catch { /* best-effort */ }

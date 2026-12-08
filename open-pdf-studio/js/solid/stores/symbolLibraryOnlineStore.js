@@ -9,8 +9,8 @@
 // De pure parse/convert-functies leven in data/symbolLibraryOnline.js
 // (node-testbaar); hier zit alleen netwerk + Solid + preferences.
 //
-// Fetch gaat rechtstreeks via fetch(): de CSP staat `connect-src … https:`
-// toe (zelfde patroon als de feedback-dialoog).
+// Fetch gaat rechtstreeks via fetch(): Markset's CSP (src-tauri/tauri.conf.json)
+// allows raw.githubusercontent.com and api.github.com in connect-src.
 
 import { createSignal, createMemo } from 'solid-js';
 import { state } from '../../core/state.js';

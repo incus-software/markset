@@ -79,6 +79,9 @@ clap = { version = "4", features = ["derive"] }
 
 # Markset: the OpenAEC Accounts sign-in (accounts.rs, keyring) is removed.
 sha2 = { version = "0.10", features = ["oid"] }
+# Markset: Ed25519 check of signed plugin packages (plugin_signing.rs). Already in
+# Cargo.lock through rustls; no new crate.
+ring = "0.17"
 # Digitale handtekeningen (#374): RustCrypto op de der 0.7-lijn. pkcs12 0.1,
 # cms 0.2 en x509-cert 0.2 hangen daar zelf aan; niet mengen met der 0.8.
 pkcs12 = { version = "0.1", features = ["kdf"] }
