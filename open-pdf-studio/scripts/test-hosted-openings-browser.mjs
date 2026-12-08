@@ -48,6 +48,11 @@ try {
     await loadPDF('/hosted-openings.pdf', tab.index, new Uint8Array(bytes));
     await getActiveDocument()._annotationCompletion;
     window.ho = { state, getActiveDocument, view, ruimte, setTool, runAppEvent, undo, hartVanSymbool, setActiveTab, createTab, loadPDF };
+    // Markset: Imperial is the default unit system, and upstream's rule makes
+    // every sheet a US sheet then. This scenario's first half is the metric
+    // sheet, so it sets the metric unit system; the feet sheet below is US by
+    // its scale.
+    state.preferences.scaleUnitSystem = 'metric';
     // 0.1 page point per millimetre: the 1200 pt page is 12 m wide.
     const scale = await runAppEvent('mcp:set-measure-scale', { pixelsPerUnit: 0.1, unit: 'mm' });
     if (!scale.ok) throw new Error(JSON.stringify(scale));
