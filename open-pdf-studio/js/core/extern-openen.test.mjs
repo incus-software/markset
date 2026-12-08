@@ -69,6 +69,19 @@ test('bureaublad: de shell-plug-in opent het adres, geen window.open', async () 
   } finally { opnieuw(); }
 });
 
+test('bureaublad: only web and mail addresses are opened; file: and other schemes are shown', async () => {
+  for (const url of ['file:///C:/Windows/System32/calc.exe', '\\\\server\\share\\x.exe', 'ms-settings:privacy', 'javascript:alert(1)']) {
+    opnieuw();
+    const shell = [];
+    window.__TAURI__ = { shell: { open: async (u) => { shell.push(u); } } };
+    try {
+      await openExtern(url);
+      assert.deepEqual(shell, [], url);
+      assert.equal(melding()?.data.address, url, url);
+    } finally { opnieuw(); }
+  }
+});
+
 test('een download is een <a download>, er opent niets', () => {
   opnieuw();
   biedDownloadAan('bijlage.html', new Uint8Array([60, 104, 49, 62]));

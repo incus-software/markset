@@ -459,6 +459,12 @@ fn file_exists(path: String) -> bool {
 #[tauri::command]
 async fn open_url(url: String) -> Result<(), String> {
     headless::weiger("open_url")?;
+    // Only web and mail addresses: a PDF link to file:, a UNC path or another
+    // program's scheme must never be run from here.
+    let lower = url.trim_start().to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")) {
+        return Err("only http, https and mailto addresses can be opened".into());
+    }
     open::that(&url).map_err(|e| e.to_string())
 }
 
