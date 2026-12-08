@@ -27,7 +27,8 @@
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use crate::plugin_signing::{self, SIGNATURE_FILE};
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -260,6 +261,8 @@ pub struct PakketInfo {
     pub sha256: String,
     pub entries: usize,
     pub bytes: u64,
+    /// Markset: signed by a trusted key (plugin_signing.rs).
+    pub signed: bool,
 }
 
 impl PakketInfo {
@@ -268,6 +271,7 @@ impl PakketInfo {
             "id": self.id, "name": self.name, "version": self.version,
             "description": self.description, "author": self.author,
             "sha256": self.sha256, "entries": self.entries, "bytes": self.bytes,
+            "signed": self.signed,
         })
     }
 }
@@ -343,6 +347,9 @@ pub fn inspecteer_bytes_met(bytes: &[u8], oud_id_bestaat: &dyn Fn(&str) -> bool)
     let mut totaal: u64 = 0;
     let mut manifest_tekst: Option<Vec<u8>> = None;
     let mut index_tekst: Option<Vec<u8>> = None;
+    // Markset: every file's hash and the signature, for plugin_signing.
+    let mut hashes: BTreeMap<String, String> = BTreeMap::new();
+    let mut handtekening: Option<Vec<u8>> = None;
     let mut gezien = HashSet::new();
     for i in 0..zip.len() {
         let mut item = zip
@@ -364,7 +371,7 @@ pub fn inspecteer_bytes_met(bytes: &[u8], oud_id_bestaat: &dyn Fn(&str) -> bool)
         if item.is_dir() {
             continue;
         }
-        if naam == "plugin.json" || naam == "index.js" {
+        {
             let max = if naam == "plugin.json" { MAX_MANIFEST } else { MAX_UITGEPAKT };
             let mut inhoud = Vec::new();
             (&mut item)
@@ -375,12 +382,17 @@ pub fn inspecteer_bytes_met(bytes: &[u8], oud_id_bestaat: &dyn Fn(&str) -> bool)
                 return Err(if naam == "plugin.json" {
                     Fout::new("MANIFEST_INVALID", "plugin.json is larger than 256 KB")
                 } else {
-                    Fout::new("PACKAGE_INVALID", "index.js is too large")
+                    Fout::new("PACKAGE_INVALID", format!("{naam} is too large"))
                 });
             }
+            if naam == SIGNATURE_FILE {
+                handtekening = Some(inhoud);
+                continue;
+            }
+            hashes.insert(naam.clone(), plugin_signing::sha256_hex(&inhoud));
             if naam == "plugin.json" {
                 manifest_tekst = Some(inhoud);
-            } else {
+            } else if naam == "index.js" {
                 index_tekst = Some(inhoud);
             }
         }
@@ -407,6 +419,8 @@ pub fn inspecteer_bytes_met(bytes: &[u8], oud_id_bestaat: &dyn Fn(&str) -> bool)
     if std::str::from_utf8(&index).is_err() {
         return Err(Fout::new("ENTRY_MISSING", "index.js is not valid UTF-8"));
     }
+    let signed = plugin_signing::verify_package(&id, version.as_deref(), handtekening.as_deref(), &hashes, &plugin_signing::keys())
+        .map_err(|(code, message)| Fout::new(code, message))?;
     Ok(PakketInfo {
         id,
         name,
@@ -416,6 +430,7 @@ pub fn inspecteer_bytes_met(bytes: &[u8], oud_id_bestaat: &dyn Fn(&str) -> bool)
         sha256: sha256_hex(bytes),
         entries: zip.len(),
         bytes: bytes.len() as u64,
+        signed,
     })
 }
 
@@ -612,8 +627,17 @@ fn lees_bestaand(map: &Path, id: &str) -> Option<Bestaand> {
         return None;
     }
     if let Some(meta) = lees_json(&dir.join(META), MAX_MANIFEST) {
+        // Markset: a folder whose files no longer match their signature is not
+        // the package it was installed from, so installing that same package
+        // again must replace it rather than count as unchanged.
+        let manifest = lees_json(&dir.join("plugin.json"), MAX_MANIFEST);
+        let versie = manifest.as_ref().and_then(|m| m.get("version")).and_then(|v| v.as_str());
+        let intact = match plugin_signing::verify_folder(&dir, id, versie, META, &plugin_signing::keys()) {
+            Ok(signed) => signed || !installed_as_signed(Some(&meta)),
+            Err(_) => false,
+        };
         return Some(Bestaand {
-            sha256: meta.get("sha256").and_then(|v| v.as_str()).map(String::from),
+            sha256: if intact { meta.get("sha256").and_then(|v| v.as_str()).map(String::from) } else { None },
             version: meta.get("version").and_then(|v| v.as_str()).map(String::from),
         });
     }
@@ -875,7 +899,7 @@ fn installeer_onder_slot(map: &Path, pad: &str, beleid: Beleid, verwachte_sha: O
         f
     };
     pak_uit(&bytes, &staging).map_err(mislukt)?;
-    let meta = json!({ "sha256": info.sha256, "version": info.version, "installedAt": nu_iso(), "source": bron.naam() });
+    let meta = json!({ "sha256": info.sha256, "version": info.version, "installedAt": nu_iso(), "source": bron.naam(), "signed": info.signed });
     fs::write(staging.join(META), meta.to_string()).map_err(|e| mislukt(io_fout("write installation metadata", e)))?;
 
     if heeft_oud {
@@ -1067,6 +1091,16 @@ pub fn herstel_in(map: &Path) -> Value {
     })
 }
 
+/// Markset: did the install record say the package was signed?
+pub fn installed_as_signed(meta: Option<&Value>) -> bool {
+    meta.and_then(|m| m.get("signed")).and_then(|v| v.as_bool()) == Some(true)
+}
+
+/// Markset: the install record of an installed plugin, if it can be read.
+pub fn install_record(dir: &Path) -> Option<Value> {
+    lees_json(&dir.join(META), MAX_MANIFEST)
+}
+
 /// De geïnstalleerde extensies, met kapotte mappen apart in `problems`.
 pub fn lijst_in(map: &Path) -> Value {
     let mut extensies = Vec::new();
@@ -1108,6 +1142,20 @@ pub fn lijst_in(map: &Path) -> Value {
         }
         let meta = lees_json(&dir.join(META), MAX_MANIFEST);
         let tekst = |v: &Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
+        // Markset: no file of a signed plugin may have changed since it was
+        // signed, and a plugin installed as signed stays signed.
+        let versie = tekst(&manifest, "version");
+        let signed = match plugin_signing::verify_folder(&dir, id, versie.as_deref(), META, &plugin_signing::keys()) {
+            Ok(false) if installed_as_signed(meta.as_ref()) => {
+                problemen.push(probleem("SIGNATURE_REQUIRED", "the signature of this plugin was removed".into()));
+                continue;
+            }
+            Ok(s) => s,
+            Err((code, message)) => {
+                problemen.push(probleem(code, message));
+                continue;
+            }
+        };
         extensies.push(json!({
             "id": id,
             "name": tekst(&manifest, "name"),
@@ -1117,6 +1165,7 @@ pub fn lijst_in(map: &Path) -> Value {
             "sha256": meta.as_ref().and_then(|m| tekst(m, "sha256")),
             "source": meta.as_ref().and_then(|m| tekst(m, "source")),
             "legacyId": !strikt,
+            "signed": signed,
         }));
     }
     json!({ "extensions": extensies, "problems": problemen })
@@ -1829,4 +1878,56 @@ mod tests {
         assert!(!tmp.exists());
         let _ = fs::remove_dir_all(&map);
     }
+
+    // Markset: signed packages (plugin_signing.rs), with a throwaway key.
+    fn met_testsleutel() -> ring::signature::Ed25519KeyPair {
+        let (paar, publiek) = crate::plugin_signing::tests::test_key();
+        crate::plugin_signing::TEST_KEYS.with(|t| t.borrow_mut().push(Box::leak(publiek.into_boxed_str())));
+        paar
+    }
+
+    fn getekend_pakket(paar: &ring::signature::Ed25519KeyPair, id: &str, versie: &str, code: &str) -> Vec<u8> {
+        let manifest = format!(r#"{{"id":"{id}","name":"Test","version":"{versie}"}}"#);
+        let sig = crate::plugin_signing::tests::sign(paar, id, versie, &[("plugin.json", manifest.as_bytes()), ("index.js", code.as_bytes())]);
+        zip_bytes(&[("plugin.json", &manifest), ("index.js", code), (SIGNATURE_FILE, &sig)])
+    }
+
+    #[test]
+    fn markset_getekend_pakket_installeert_en_een_gewijzigde_map_valt_af() {
+        let paar = met_testsleutel();
+        let map = tijdelijke_map("getekend");
+        let bytes = getekend_pakket(&paar, "markset-test", "1.0.0", "export const a = 1;");
+        assert!(inspecteer_bytes(&bytes).unwrap().signed);
+        let pad = schrijf_pakket(&map, "p.oppx", &bytes);
+        installeer_bevestigd(&map, &pad);
+        let lijst = lijst_in(&map);
+        assert_eq!(lijst["extensions"][0]["signed"], json!(true), "{lijst}");
+
+        // Changed on disk after install: refused at start, and installing the
+        // same package again replaces the folder instead of "unchanged".
+        fs::write(map.join("markset-test").join("index.js"), "export const a = 2;").unwrap();
+        let lijst = lijst_in(&map);
+        assert_eq!(lijst["extensions"].as_array().unwrap().len(), 0);
+        assert_eq!(lijst["problems"][0]["code"], json!("SIGNATURE_INVALID"));
+        let r = installeer_in(&map, &pad, Beleid::Always, None, "ui").unwrap();
+        assert_eq!(r["outcome"], json!("updated"), "{r}");
+        bevestig_in(&map, r["transactie"].as_str().unwrap()).unwrap();
+        assert_eq!(fs::read_to_string(map.join("markset-test").join("index.js")).unwrap(), "export const a = 1;");
+        assert_eq!(lijst_in(&map)["extensions"][0]["signed"], json!(true));
+        let _ = fs::remove_dir_all(&map);
+    }
+
+    #[test]
+    fn markset_ongetekend_of_gewijzigd_pakket_wordt_geweigerd() {
+        let paar = met_testsleutel();
+        let fout = inspecteer_bytes(&pakket("markset-test", "1.0.0", "x")).unwrap_err();
+        assert_eq!(fout.code, "SIGNATURE_REQUIRED");
+        let mut bytes = getekend_pakket(&paar, "markset-test", "1.0.0", "export const a = 1;");
+        let i = bytes.windows(19).position(|w| w == b"export const a = 1;").unwrap();
+        bytes[i + 18] = b'2'; // the stored (uncompressed) index.js
+        assert!(inspecteer_bytes(&bytes).is_err());
+        // Someone else's plugin may be unsigned.
+        assert!(!inspecteer_bytes(&pakket("nl.voorbeeld.kozijnen", "1.0.0", "x")).unwrap().signed);
+    }
+
 }

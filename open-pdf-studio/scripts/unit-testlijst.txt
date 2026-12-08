@@ -1054,3 +1054,4 @@ js/help/feedback-contact.test.mjs
 js/pdf/weergave-geschiedenis.test.mjs
 js/annotations/spline-krommen.test.mjs
 js/annotations/hoekgrepen-verhouding.test.mjs
+markset/desktop-security.test.mjs

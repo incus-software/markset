@@ -9,6 +9,8 @@ mod systeem_lettertypen;
 mod pdf_beveiliging;
 mod atomic_file;
 pub mod bestand_openen;
+// Markset: signed plugin packages.
+pub mod plugin_signing;
 pub mod batch_ocr;
 pub mod batch_ocr_walk;
 pub mod beveiligde_pdf;
@@ -2020,75 +2022,9 @@ fn list_plugins() -> Result<Vec<serde_json::Value>, String> {
     Ok(plugins)
 }
 
-#[tauri::command]
-fn install_plugin(path: String) -> Result<serde_json::Value, String> {
-    let src_path = std::path::Path::new(&path);
-    if !src_path.exists() {
-        return Err("File not found".to_string());
-    }
-
-    let file = fs::File::open(&src_path).map_err(|e| format!("Failed to open file: {}", e))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| format!("Invalid plugin archive: {}", e))?;
-
-    // Read plugin.json from the archive to get the plugin id
-    let manifest_content = {
-        let mut manifest_file = archive.by_name("plugin.json")
-            .map_err(|_| "Plugin archive must contain plugin.json".to_string())?;
-        let mut content = String::new();
-        std::io::Read::read_to_string(&mut manifest_file, &mut content)
-            .map_err(|e| format!("Failed to read plugin.json: {}", e))?;
-        content
-    };
-
-    let manifest: serde_json::Value = serde_json::from_str(&manifest_content)
-        .map_err(|e| format!("Invalid plugin.json: {}", e))?;
-
-    let plugin_id = manifest.get("id")
-        .and_then(|v| v.as_str())
-        .ok_or("plugin.json must have an 'id' field")?;
-
-    // Strikte id-controle (#550): "" of "." wees naar de pluginmap zelf en
-    // "C:" ontsnapte via Path::join.
-    extensie_installatie::valideer_extensie_id(plugin_id).map_err(|f| f.message)?;
-
-    let plugins_dir = get_plugins_dir();
-    let plugin_dir = plugins_dir.join(plugin_id);
-
-    // Remove existing installation
-    if plugin_dir.exists() {
-        let _ = fs::remove_dir_all(&plugin_dir);
-    }
-    fs::create_dir_all(&plugin_dir).map_err(|e| format!("Failed to create plugin dir: {}", e))?;
-
-    // Re-open archive (consumed by by_name above)
-    let file2 = fs::File::open(&src_path).map_err(|e| format!("Failed to reopen file: {}", e))?;
-    let mut archive2 = zip::ZipArchive::new(file2).map_err(|e| format!("Invalid archive: {}", e))?;
-
-    // Extract all files
-    for i in 0..archive2.len() {
-        let mut file = archive2.by_index(i).map_err(|e| format!("Archive error: {}", e))?;
-        let outpath = plugin_dir.join(file.mangled_name());
-
-        // Prevent path traversal
-        if !outpath.starts_with(&plugin_dir) {
-            continue;
-        }
-
-        if file.is_dir() {
-            let _ = fs::create_dir_all(&outpath);
-        } else {
-            if let Some(parent) = outpath.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let mut outfile = fs::File::create(&outpath)
-                .map_err(|e| format!("Failed to create file: {}", e))?;
-            std::io::copy(&mut file, &mut outfile)
-                .map_err(|e| format!("Failed to extract file: {}", e))?;
-        }
-    }
-
-    Ok(manifest)
-}
+// Markset: the old install_plugin command (unpacked any ZIP without checks)
+// is gone; packages install through extensie_installatie, which checks the
+// package and its signature (plugin_signing.rs).
 
 #[tauri::command]
 fn uninstall_plugin(id: String) -> Result<bool, String> {
@@ -2123,7 +2059,18 @@ fn read_plugin_file(plugin_id: String, file_path: String) -> Result<String, Stri
         return Err("Path traversal detected".to_string());
     }
 
-    fs::read_to_string(&full_path).map_err(|e| format!("Failed to read file: {}", e))
+    let bytes = fs::read(&full_path).map_err(|e| format!("Failed to read file: {}", e))?;
+    // Markset: exactly these bytes must be the signed ones (plugin_signing.rs).
+    verify_plugin_bytes(&plugins_dir.join(&plugin_id), &plugin_id, &file_path, &bytes)?;
+    String::from_utf8(bytes).map_err(|e| format!("Failed to read file: {}", e))
+}
+
+/// Markset: refuse a file of a plugin that was changed after it was signed,
+/// or of a Markset plugin that is not signed (plugin_signing.rs).
+fn verify_plugin_bytes(plugin_dir: &std::path::Path, plugin_id: &str, file_path: &str, bytes: &[u8]) -> Result<(), String> {
+    let was_signed = extensie_installatie::installed_as_signed(extensie_installatie::install_record(plugin_dir).as_ref());
+    plugin_signing::verify_loaded_file(plugin_dir, plugin_id, file_path, bytes, was_signed, &plugin_signing::keys())
+        .map_err(|(code, message)| serde_json::json!({ "code": code, "message": message }).to_string())
 }
 
 /// Grootste bestand dat `read_plugin_asset` in één keer teruggeeft (modellen).
@@ -2169,12 +2116,38 @@ fn read_plugin_asset(plugin_id: String, file_path: String) -> Result<tauri::ipc:
         return Err(format!("Asset too large ({} bytes, max {})", meta.len(), PLUGIN_ASSET_MAX_BYTES));
     }
     let data = fs::read(&full_path).map_err(|e| format!("Failed to read file: {}", e))?;
+    verify_plugin_bytes(&plugin_dir, &plugin_id, &file_path, &data)?;
     Ok(tauri::ipc::Response::new(data))
+}
+
+/// Markset: is `path` the folder `dir` or inside it (letter case ignored,
+/// both spellings of a Windows path)?
+fn path_is_inside(path: &str, dir: &std::path::Path) -> bool {
+    let norm = |p: &std::path::Path| {
+        let p = fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+        dunce::simplified(&p).to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase()
+    };
+    let dir = norm(dir);
+    let mut probe = std::path::PathBuf::from(&path);
+    // A file that does not exist yet: judge by its nearest existing folder.
+    while !probe.exists() {
+        match probe.parent() {
+            Some(p) if !p.as_os_str().is_empty() => probe = p.to_path_buf(),
+            _ => break,
+        }
+    }
+    let p = norm(&probe);
+    p == dir || p.starts_with(&format!("{dir}/"))
 }
 
 // ─── Allow FS access to a path (for testing / programmatic file opens) ────
 #[tauri::command]
 fn allow_fs_scope(app: tauri::AppHandle, path: String) -> Result<bool, String> {
+    // Markset: never the installed plugins (their code), whatever asks. The
+    // capability's fs scope also denies it and other sensitive folders.
+    if path_is_inside(&path, &extensie_installatie::plugins_map()) {
+        return Err("This folder is not available to documents or plugins".to_string());
+    }
     app.fs_scope().allow_file(&path)
         .map_err(|e| format!("{}", e))?;
     // Ook de andere schrijfwijzen (met en zonder \\?\, #1005): de scope
@@ -3943,7 +3916,6 @@ pub fn run(opts: StartupOpts) {
             delete_catalog,
             play_alert_sound,
             list_plugins,
-            install_plugin,
             uninstall_plugin,
             read_plugin_file,
             read_plugin_asset,

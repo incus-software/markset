@@ -656,7 +656,7 @@ test('eerste keer laden bij het opstarten houdt opslaan niet op; een update wel'
 });
 
 test('native codes voor een open transactie en een id in andere hoofdletters gaan ongewijzigd door', () => {
-  for (const code of ['TRANSACTION_PENDING', 'ID_CASE_CONFLICT', 'PATH_NOT_ALLOWED']) {
+  for (const code of ['TRANSACTION_PENDING', 'ID_CASE_CONFLICT', 'PATH_NOT_ALLOWED', 'SIGNATURE_REQUIRED', 'SIGNATURE_INVALID']) {
     assert.deepEqual(natieveFout(JSON.stringify({ code, message: 'm' })), { code, message: 'm' });
   }
   assert.equal(natieveFout(JSON.stringify({ code: 'IETS_NIEUWS', message: 'm' })).code, 'INSTALL_IO_FAILED');

@@ -18,6 +18,12 @@ export const MIME_BY_EXT = {
 /** De extensies die de bestandskeuze voor een afbeelding aanbiedt. */
 export const AFBEELDING_EXTENSIES = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
 
+/** Markset: does this path name an image file (by its extension)? */
+export function isAfbeeldingPad(pad) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(pad ?? '').trim());
+  return !!m && AFBEELDING_EXTENSIES.includes(m[1].toLowerCase());
+}
+
 /** Mimetype bij een bestandspad, aan de extensie; null als die onbekend is. */
 export function mimeVoorPad(pad) {
   const ext = String(pad || '').split(/[\\/]/).pop().split('.').pop().toLowerCase();

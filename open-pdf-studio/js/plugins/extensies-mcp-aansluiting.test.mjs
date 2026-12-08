@@ -179,7 +179,12 @@ test('plug-in-API, saver en native commando\'s zijn aangesloten', () => {
   }
   assert.match(lib, /fn uninstall_plugin[\s\S]*?controleer_bestaand_id\(&id\)\?/);
   assert.match(lib, /fn read_plugin_file[\s\S]*?controleer_bestaand_id\(&plugin_id\)\?/);
-  assert.match(lib, /fn install_plugin[\s\S]*?valideer_extensie_id\(plugin_id\)/);
+  // Markset: the unchecked install_plugin command is gone; installs go through
+  // extensie_installatie, and every loaded plugin file is checked against its
+  // signature (plugin_signing.rs).
+  assert.doesNotMatch(lib, /fn install_plugin\b/);
+  assert.match(lib, /fn read_plugin_file[\s\S]*?verify_plugin_bytes\(/);
+  assert.match(lib, /fn read_plugin_asset[\s\S]*?verify_plugin_bytes\(/);
 });
 
 test('de live controle zet de extensie ook uit en kijkt dan naar tabblad, opdrachten en palet', () => {
