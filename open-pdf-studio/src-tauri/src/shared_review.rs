@@ -91,17 +91,20 @@ fn write_error(in_use: bool, e: &std::io::Error) -> String {
 }
 
 #[tauri::command]
-pub async fn shared_review_list(dir: String) -> Result<Vec<ReviewFile>, String> {
+pub async fn shared_review_list(app: tauri::AppHandle, dir: String) -> Result<Vec<ReviewFile>, String> {
+    crate::path_guard::check(&app, &dir)?;
     tauri::async_runtime::spawn_blocking(move || list(Path::new(&dir))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn shared_review_read(dir: String, name: String) -> Result<String, String> {
+pub async fn shared_review_read(app: tauri::AppHandle, dir: String, name: String) -> Result<String, String> {
+    crate::path_guard::check(&app, &dir)?;
     tauri::async_runtime::spawn_blocking(move || read(Path::new(&dir), &name)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn shared_review_write(dir: String, name: String, text: String) -> Result<(), String> {
+pub async fn shared_review_write(app: tauri::AppHandle, dir: String, name: String, text: String) -> Result<(), String> {
+    crate::path_guard::check(&app, &dir)?;
     tauri::async_runtime::spawn_blocking(move || write(Path::new(&dir), &name, &text)).await.map_err(|e| e.to_string())?
 }
 

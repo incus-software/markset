@@ -4053,6 +4053,7 @@ dependencies = [
  "ring",
  "rsa",
  "rustls-native-certs",
+ "same-file",
  "serde",
  "serde_json",
  "sha1",

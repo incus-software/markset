@@ -11,6 +11,7 @@ mod atomic_file;
 pub mod bestand_openen;
 // Markset: signed plugin packages.
 pub mod plugin_signing;
+pub mod path_guard;
 pub mod batch_ocr;
 pub mod batch_ocr_walk;
 pub mod beveiligde_pdf;
@@ -352,7 +353,8 @@ async fn list_installed_font_families() -> Result<Vec<String>, String> {
 // Fallback commands for when plugins aren't available via global API
 
 #[tauri::command]
-fn write_file(path: String, data: String) -> Result<bool, String> {
+fn write_file(app: tauri::AppHandle, path: String, data: String) -> Result<bool, String> {
+    path_guard::check(&app, &path)?;
     let bytes = BASE64.decode(&data).map_err(|e| e.to_string())?;
     atomic_file::write(std::path::Path::new(&path), &bytes).map_err(|e| e.to_string())?;
     Ok(true)
@@ -408,10 +410,11 @@ async fn write_android_document(app: tauri::AppHandle, path: String, data: Vec<u
 }
 
 #[tauri::command]
-async fn write_file_atomic(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn write_file_atomic(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let header = request.headers().get("x-opds-path")
         .ok_or("Missing destination path")?.to_str().map_err(|e| e.to_string())?;
     let path = urlencoding::decode(header).map_err(|e| e.to_string())?.into_owned();
+    path_guard::check(&app, &path)?;
     let cancel_id = request.headers().get("x-opds-cancel-id")
         .and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty() && v.len() <= 64).map(str::to_string);
     let bytes = match request.body() {
@@ -436,10 +439,11 @@ async fn write_file_atomic(request: tauri::ipc::Request<'_>) -> Result<(), Strin
 }
 
 #[tauri::command]
-async fn write_file_new(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn write_file_new(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let header = request.headers().get("x-opds-path")
         .ok_or("Missing destination path")?.to_str().map_err(|e| e.to_string())?;
     let path = urlencoding::decode(header).map_err(|e| e.to_string())?.into_owned();
+    path_guard::check(&app, &path)?;
     let bytes = match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
         // Android cannot transport a raw IPC body.
@@ -457,10 +461,11 @@ async fn write_file_new(request: tauri::ipc::Request<'_>) -> Result<(), String> 
 // a file, refuses autostart folders (and, with x-opds-restrict, programs and
 // scripts) and marks the result as downloaded content on Windows.
 #[tauri::command]
-async fn write_downloaded_file_new(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+async fn write_downloaded_file_new(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let header = request.headers().get("x-opds-path")
         .ok_or("Missing destination path")?.to_str().map_err(|e| e.to_string())?;
     let path = urlencoding::decode(header).map_err(|e| e.to_string())?.into_owned();
+    path_guard::check(&app, &path)?;
     let restrict = request.headers().get("x-opds-restrict").map_or(true, |v| v.as_bytes() != b"0");
     if let Some(code) = export_policy::problem(&path, restrict) {
         return Err(code.to_string());
@@ -689,7 +694,8 @@ fn open_default_apps_settings() -> Result<bool, String> {
 /// Lock a file to prevent other applications from writing to it.
 /// Opens the file with shared read access only (no write sharing on Windows).
 #[tauri::command]
-fn lock_file(path: String, state: tauri::State<LockedFiles>) -> Result<bool, String> {
+fn lock_file(app: tauri::AppHandle, path: String, state: tauri::State<LockedFiles>) -> Result<bool, String> {
+    path_guard::check(&app, &path)?;
     let mut locks = state.0.lock().map_err(|e| e.to_string())?;
 
     // Already locked by us
@@ -720,7 +726,16 @@ struct DocumentVergrendeling {
 /// online staat wordt bij het lezen eerst opgehaald. Een fout zegt welk pad,
 /// welke stap en welke soort (bestand_openen::OpenFout).
 #[tauri::command]
-async fn read_document_file(path: String) -> Result<tauri::ipc::Response, bestand_openen::OpenFout> {
+async fn read_document_file(app: tauri::AppHandle, path: String) -> Result<tauri::ipc::Response, bestand_openen::OpenFout> {
+    if let Err(melding) = path_guard::check(&app, &path) {
+        return Err(bestand_openen::OpenFout::van_io(
+            bestand_openen::OpenStap::Lezen,
+            &path,
+            &std::io::Error::new(std::io::ErrorKind::PermissionDenied, melding),
+            false,
+            bestand_openen::classificeer_pad(&path, &[]),
+        ));
+    }
     let pad = path.clone();
     let data = tauri::async_runtime::spawn_blocking(move || {
         bestand_openen::lees_document(&pad, &bestand_openen::sync_wortels_uit_omgeving())
@@ -741,7 +756,8 @@ async fn read_document_file(path: String) -> Result<tauri::ipc::Response, bestan
 /// synchronisatie-app of een andere app heeft het bestand open om te
 /// schrijven, of het mag niet), dan opent het alleen-lezen in plaats van niet.
 #[tauri::command]
-async fn lock_document_file(path: String, state: tauri::State<'_, LockedFiles>) -> Result<DocumentVergrendeling, String> {
+async fn lock_document_file(app: tauri::AppHandle, path: String, state: tauri::State<'_, LockedFiles>) -> Result<DocumentVergrendeling, String> {
+    path_guard::check(&app, &path)?;
     let wortels = bestand_openen::sync_wortels_uit_omgeving();
     let pad_info = bestand_openen::classificeer_pad(&path, &wortels);
     if state.0.lock().map_err(|e| e.to_string())?.contains_key(&path) {
@@ -1285,14 +1301,17 @@ fn write_temp_pdf(request: tauri::ipc::Request<'_>) -> Result<String, String> {
 
 /// Delete a file at the given path.
 #[tauri::command]
-fn delete_file(path: String) -> Result<bool, String> {
+fn delete_file(app: tauri::AppHandle, path: String) -> Result<bool, String> {
+    path_guard::check(&app, &path)?;
     fs::remove_file(&path).map_err(|e| format!("Failed to delete file: {}", e))?;
     Ok(true)
 }
 
 /// Rename (move) a file from old_path to new_path.
 #[tauri::command]
-fn rename_file(old_path: String, new_path: String) -> Result<bool, String> {
+fn rename_file(app: tauri::AppHandle, old_path: String, new_path: String) -> Result<bool, String> {
+    path_guard::check(&app, &old_path)?;
+    path_guard::check(&app, &new_path)?;
     fs::rename(&old_path, &new_path).map_err(|e| format!("Failed to rename file: {}", e))?;
     Ok(true)
 }
@@ -1770,11 +1789,20 @@ fn discard_spool_pdf(path: String) -> Result<bool, String> {
 /// macOS: `open "<path>"` honours `LSHandlerContentType` for .pdf.
 /// Linux: `xdg-open "<path>"` honours the `application/pdf` MIME default.
 #[tauri::command]
-fn open_pdf_in_default_viewer(path: String) -> Result<bool, String> {
+fn open_pdf_in_default_viewer(app: tauri::AppHandle, path: String) -> Result<bool, String> {
     headless::weiger("open_pdf_in_default_viewer")?;
-    if !std::path::Path::new(&path).exists() {
+    let doel = std::path::Path::new(&path);
+    if !doel.exists() {
         return Err(format!("File not found: {}", path));
     }
+    // Markset: only a folder or a PDF. This used to run `cmd /C start` on any
+    // path, so a program, a script, or a name with `&` could run code.
+    let is_pdf = doel.is_file()
+        && doel.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+    if !(doel.is_dir() || is_pdf) {
+        return Err(format!("Only folders and PDF files can be opened here: {}", path));
+    }
+    path_guard::check(&app, doel)?;
     // Niet-desktop-platforms (mobile): geen externe-viewer-concept — nette
     // fout i.p.v. een cfg-if zonder else (compileerfout E0317 op Android).
     #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
@@ -1784,17 +1812,9 @@ fn open_pdf_in_default_viewer(path: String) -> Result<bool, String> {
     }
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        // `cmd /C start "" "<path>"` is the Windows idiom for "open this
-        // file with whatever the user has set as the default handler".
-        // The double-quoted empty title is required: without it, `start`
-        // treats the quoted path as the window title and then has no file
-        // argument to open.
-        std::process::Command::new("cmd")
-            .args(&["/C", "start", "", &path])
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
+        // The shell's "open" (ShellExecuteW): the default PDF viewer, or
+        // Explorer for a folder. No command line, so no quoting to get wrong.
+        open::that_detached(doel)
             .map_err(|e| format!("Failed to launch default PDF viewer: {}", e))?;
         Ok(true)
     }
@@ -1909,7 +1929,8 @@ async fn download_pdf_from_url(url: String) -> Result<String, String> {
 /// List PDF files in a directory.
 /// Returns a list of full file paths for .pdf files found.
 #[tauri::command]
-fn list_pdf_files(dir: String) -> Result<Vec<String>, String> {
+fn list_pdf_files(app: tauri::AppHandle, dir: String) -> Result<Vec<String>, String> {
+    path_guard::check(&app, &dir)?;
     let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read directory: {}", e))?;
     let mut pdf_files: Vec<String> = Vec::new();
 
@@ -1941,7 +1962,8 @@ struct PdfFileStat {
 }
 
 #[tauri::command]
-fn list_pdf_file_stats(dir: String) -> Result<Vec<PdfFileStat>, String> {
+fn list_pdf_file_stats(app: tauri::AppHandle, dir: String) -> Result<Vec<PdfFileStat>, String> {
+    path_guard::check(&app, &dir)?;
     let entries = fs::read_dir(&dir).map_err(|e| format!("Failed to read directory: {}", e))?;
     let mut files: Vec<PdfFileStat> = Vec::new();
     for entry in entries.flatten() {
@@ -2120,34 +2142,12 @@ fn read_plugin_asset(plugin_id: String, file_path: String) -> Result<tauri::ipc:
     Ok(tauri::ipc::Response::new(data))
 }
 
-/// Markset: is `path` the folder `dir` or inside it (letter case ignored,
-/// both spellings of a Windows path)?
-fn path_is_inside(path: &str, dir: &std::path::Path) -> bool {
-    let norm = |p: &std::path::Path| {
-        let p = fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
-        dunce::simplified(&p).to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase()
-    };
-    let dir = norm(dir);
-    let mut probe = std::path::PathBuf::from(&path);
-    // A file that does not exist yet: judge by its nearest existing folder.
-    while !probe.exists() {
-        match probe.parent() {
-            Some(p) if !p.as_os_str().is_empty() => probe = p.to_path_buf(),
-            _ => break,
-        }
-    }
-    let p = norm(&probe);
-    p == dir || p.starts_with(&format!("{dir}/"))
-}
-
 // ─── Allow FS access to a path (for testing / programmatic file opens) ────
 #[tauri::command]
 fn allow_fs_scope(app: tauri::AppHandle, path: String) -> Result<bool, String> {
-    // Markset: never the installed plugins (their code), whatever asks. The
-    // capability's fs scope also denies it and other sensitive folders.
-    if path_is_inside(&path, &extensie_installatie::plugins_map()) {
-        return Err("This folder is not available to documents or plugins".to_string());
-    }
+    // Markset: never a denied folder (the installed plugins, the WebView data,
+    // SSH and cloud keys, autostart; path_guard.rs), in any spelling.
+    path_guard::check(&app, &path)?;
     app.fs_scope().allow_file(&path)
         .map_err(|e| format!("{}", e))?;
     // Ook de andere schrijfwijzen (met en zonder \\?\, #1005): de scope
@@ -2857,7 +2857,8 @@ async fn render_tile_scene_region(
 /// Gebruikt door het progressieve render-pad om alleen echt-zware pagina's tegel-
 /// voor-tegel te renderen.
 #[tauri::command]
-fn page_content_size(path: String, page_index: u32) -> Result<u64, String> {
+fn page_content_size(app: tauri::AppHandle, path: String, page_index: u32) -> Result<u64, String> {
+    path_guard::check(&app, &path)?;
     use lopdf::{Document, Object};
     let doc = Document::load(&path).map_err(|e| format!("load: {}", e))?;
     let pages = doc.get_pages(); // BTreeMap<u32, ObjectId>, gesorteerd op paginanummer
