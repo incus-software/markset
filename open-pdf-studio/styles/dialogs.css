@@ -7159,8 +7159,8 @@ select.ste-field { padding: 2px 4px; cursor: pointer; }
 .markup-statuses-editor .markup-status-set-name.invalid { border-color: #e81123; }
 
 /* Kalibratie: een referentielijn tekenen (#1090). */
-.calibration-row .calibration-draw { white-space: nowrap; }
-.calibration-row .calibration-hint { font-size: 11px; color: var(--theme-text-secondary, #666); margin-inline-start: 6px; }
+.calibration-row .calibration-draw { white-space: nowrap; flex: none; }
+.calibration-row .calibration-hint { flex: 1; min-width: 0; font-size: 11px; color: var(--theme-text-secondary, #666); margin-inline-start: 6px; }
 
 /* Uitleg over een virusscanner-waarschuwing, één keer bovenaan de release-notes (#761). */
 .wn-virus-notice {
