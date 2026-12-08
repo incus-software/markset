@@ -7,7 +7,15 @@ import test from 'node:test';
 import {
   beeldSoort, mimeVoorPad, mimeVoorBytes, kanPdfInsluiten, insluitBytes,
   bytesUitDataUrl, bytesUitBase64, dataUrlVan, rasterMaat, laadAfbeeldingBytes,
+  isAfbeeldingPad,
 } from './afbeelding-bron.js';
+
+test('Markset: a linked image path from a PDF must name an image file', () => {
+  for (const p of ['C:\\plans\\logo.PNG', '/home/a/seal.svg', 'x.jpeg']) assert.ok(isAfbeeldingPad(p), p);
+  for (const p of ['C:\\Users\\a\\.ssh\\id_rsa', '/etc/passwd', 'C:\\a\\notes.png.exe', 'png', '', null]) {
+    assert.equal(isAfbeeldingPad(p), false, String(p));
+  }
+});
 
 const PNG_KOP = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 function png() {

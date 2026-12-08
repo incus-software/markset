@@ -39,6 +39,8 @@ const NATIEVE_CODES = new Set([
   'PATH_NOT_ALLOWED', 'FILE_NOT_FOUND', 'PACKAGE_INVALID', 'MANIFEST_INVALID', 'ENTRY_MISSING',
   'PACKAGE_CHANGED', 'ALREADY_INSTALLED', 'VERSION_NOT_NEWER', 'VERSION_UNCOMPARABLE',
   'INSTALL_IO_FAILED', 'INVALID_ARGUMENT', 'TRANSACTION_UNKNOWN', 'TRANSACTION_PENDING', 'ID_CASE_CONFLICT',
+  // Markset: a package or installed plugin whose signature is missing or wrong (plugin_signing.rs).
+  'SIGNATURE_REQUIRED', 'SIGNATURE_INVALID',
 ]);
 
 /** Een native fout (JSON-tekst `{"code","message"}`) als { code, message }. */
