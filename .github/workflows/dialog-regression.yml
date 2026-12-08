@@ -28,4 +28,5 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test-stamp-dialog-stack.mjs
-      - run: node scripts/nen1414-labels-e2e.mjs
+      # Markset: the NEN 1414 (Dutch) palette groups are not offered (US libraries
+      # only), so scripts/nen1414-labels-e2e.mjs does not run here.

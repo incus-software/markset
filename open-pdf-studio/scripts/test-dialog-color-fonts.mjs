@@ -67,12 +67,13 @@ try {
   await page.locator('.sp-settings-btn:visible').first().click();
   const settings=page.locator('.sp-settings-dialog');await settings.waitFor();
   const country=settings.locator('.sp-settings-locale-field select').nth(1);
-  await page.waitForFunction(()=>[...document.querySelectorAll('.sp-settings-locale-field select option')].some(o=>o.value==='NL'));
-  const option=country.locator('option[value=NL]');
-  assert.equal(await option.textContent(),'Netherlands','localized country name without color-font flag');
+  // Markset: US libraries only, so the one country is the United States (upstream: NL).
+  await page.waitForFunction(()=>[...document.querySelectorAll('.sp-settings-locale-field select option')].some(o=>o.value==='us'));
+  const option=country.locator('option[value=us]');
+  assert.equal(await option.textContent(),'United States','localized country name without color-font flag');
   assert.ok(!/\p{Regional_Indicator}/u.test(await country.textContent()));
-  await country.selectOption('NL');
-  assert.equal(await country.inputValue(),'NL');
+  await country.selectOption('us');
+  assert.equal(await country.inputValue(),'us');
 
   await settings.locator('input[type=text]').first().fill('Local group');
   await settings.locator('.sp-settings-header .sp-float-close').click();await settings.waitFor({state:'detached'});
