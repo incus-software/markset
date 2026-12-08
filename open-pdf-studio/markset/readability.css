@@ -27,3 +27,19 @@ html[data-theme="light"] {
   --theme-text-secondary: #5f6672;       /* secondary text and counts: 5.4:1 on #f5f5f5 */
   --theme-placeholder-text: #4b5563;     /* start page hints: 5.8:1 on #e0e0e0 (was 1.5-1.7:1) */
 }
+
+/* Status bar at narrow widths (1024 px): the left and right items stay on one
+   line. Otherwise the centre group (page, view, zoom and fit buttons) squeezes
+   the left side until "Select Tool" and the annotation count wrap onto a
+   second, clipped line. The centre now moves aside only when there isn't room. */
+.status-bar-left .status-item,
+.status-bar-right .status-item {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* A long tool name (Pro tools) ends in an ellipsis; the full name is its tooltip. */
+.status-tool-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
