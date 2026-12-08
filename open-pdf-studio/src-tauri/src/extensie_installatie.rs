@@ -28,7 +28,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashSet};
-use crate::plugin_signing::{self, SIGNATURE_FILE, TRUSTED_KEYS};
+use crate::plugin_signing::{self, SIGNATURE_FILE};
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -419,7 +419,7 @@ pub fn inspecteer_bytes_met(bytes: &[u8], oud_id_bestaat: &dyn Fn(&str) -> bool)
     if std::str::from_utf8(&index).is_err() {
         return Err(Fout::new("ENTRY_MISSING", "index.js is not valid UTF-8"));
     }
-    let signed = plugin_signing::verify_package(&id, version.as_deref(), handtekening.as_deref(), &hashes, TRUSTED_KEYS)
+    let signed = plugin_signing::verify_package(&id, version.as_deref(), handtekening.as_deref(), &hashes, &plugin_signing::keys())
         .map_err(|(code, message)| Fout::new(code, message))?;
     Ok(PakketInfo {
         id,
@@ -627,8 +627,17 @@ fn lees_bestaand(map: &Path, id: &str) -> Option<Bestaand> {
         return None;
     }
     if let Some(meta) = lees_json(&dir.join(META), MAX_MANIFEST) {
+        // Markset: a folder whose files no longer match their signature is not
+        // the package it was installed from, so installing that same package
+        // again must replace it rather than count as unchanged.
+        let manifest = lees_json(&dir.join("plugin.json"), MAX_MANIFEST);
+        let versie = manifest.as_ref().and_then(|m| m.get("version")).and_then(|v| v.as_str());
+        let intact = match plugin_signing::verify_folder(&dir, id, versie, META, &plugin_signing::keys()) {
+            Ok(signed) => signed || !installed_as_signed(Some(&meta)),
+            Err(_) => false,
+        };
         return Some(Bestaand {
-            sha256: meta.get("sha256").and_then(|v| v.as_str()).map(String::from),
+            sha256: if intact { meta.get("sha256").and_then(|v| v.as_str()).map(String::from) } else { None },
             version: meta.get("version").and_then(|v| v.as_str()).map(String::from),
         });
     }
@@ -1136,7 +1145,7 @@ pub fn lijst_in(map: &Path) -> Value {
         // Markset: no file of a signed plugin may have changed since it was
         // signed, and a plugin installed as signed stays signed.
         let versie = tekst(&manifest, "version");
-        let signed = match plugin_signing::verify_folder(&dir, id, versie.as_deref(), META, TRUSTED_KEYS) {
+        let signed = match plugin_signing::verify_folder(&dir, id, versie.as_deref(), META, &plugin_signing::keys()) {
             Ok(false) if installed_as_signed(meta.as_ref()) => {
                 problemen.push(probleem("SIGNATURE_REQUIRED", "the signature of this plugin was removed".into()));
                 continue;
@@ -1869,4 +1878,56 @@ mod tests {
         assert!(!tmp.exists());
         let _ = fs::remove_dir_all(&map);
     }
+
+    // Markset: signed packages (plugin_signing.rs), with a throwaway key.
+    fn met_testsleutel() -> ring::signature::Ed25519KeyPair {
+        let (paar, publiek) = crate::plugin_signing::tests::test_key();
+        crate::plugin_signing::TEST_KEYS.with(|t| t.borrow_mut().push(Box::leak(publiek.into_boxed_str())));
+        paar
+    }
+
+    fn getekend_pakket(paar: &ring::signature::Ed25519KeyPair, id: &str, versie: &str, code: &str) -> Vec<u8> {
+        let manifest = format!(r#"{{"id":"{id}","name":"Test","version":"{versie}"}}"#);
+        let sig = crate::plugin_signing::tests::sign(paar, id, versie, &[("plugin.json", manifest.as_bytes()), ("index.js", code.as_bytes())]);
+        zip_bytes(&[("plugin.json", &manifest), ("index.js", code), (SIGNATURE_FILE, &sig)])
+    }
+
+    #[test]
+    fn markset_getekend_pakket_installeert_en_een_gewijzigde_map_valt_af() {
+        let paar = met_testsleutel();
+        let map = tijdelijke_map("getekend");
+        let bytes = getekend_pakket(&paar, "markset-test", "1.0.0", "export const a = 1;");
+        assert!(inspecteer_bytes(&bytes).unwrap().signed);
+        let pad = schrijf_pakket(&map, "p.oppx", &bytes);
+        installeer_bevestigd(&map, &pad);
+        let lijst = lijst_in(&map);
+        assert_eq!(lijst["extensions"][0]["signed"], json!(true), "{lijst}");
+
+        // Changed on disk after install: refused at start, and installing the
+        // same package again replaces the folder instead of "unchanged".
+        fs::write(map.join("markset-test").join("index.js"), "export const a = 2;").unwrap();
+        let lijst = lijst_in(&map);
+        assert_eq!(lijst["extensions"].as_array().unwrap().len(), 0);
+        assert_eq!(lijst["problems"][0]["code"], json!("SIGNATURE_INVALID"));
+        let r = installeer_in(&map, &pad, Beleid::Always, None, "ui").unwrap();
+        assert_eq!(r["outcome"], json!("updated"), "{r}");
+        bevestig_in(&map, r["transactie"].as_str().unwrap()).unwrap();
+        assert_eq!(fs::read_to_string(map.join("markset-test").join("index.js")).unwrap(), "export const a = 1;");
+        assert_eq!(lijst_in(&map)["extensions"][0]["signed"], json!(true));
+        let _ = fs::remove_dir_all(&map);
+    }
+
+    #[test]
+    fn markset_ongetekend_of_gewijzigd_pakket_wordt_geweigerd() {
+        let paar = met_testsleutel();
+        let fout = inspecteer_bytes(&pakket("markset-test", "1.0.0", "x")).unwrap_err();
+        assert_eq!(fout.code, "SIGNATURE_REQUIRED");
+        let mut bytes = getekend_pakket(&paar, "markset-test", "1.0.0", "export const a = 1;");
+        let i = bytes.windows(19).position(|w| w == b"export const a = 1;").unwrap();
+        bytes[i + 18] = b'2'; // the stored (uncompressed) index.js
+        assert!(inspecteer_bytes(&bytes).is_err());
+        // Someone else's plugin may be unsigned.
+        assert!(!inspecteer_bytes(&pakket("nl.voorbeeld.kozijnen", "1.0.0", "x")).unwrap().signed);
+    }
+
 }

@@ -23,6 +23,9 @@ export default function ExtensionsPanel() {
 
   const [tab, setTab] = createSignal('installed');
   const [plugins, setPlugins] = createSignal([]);
+  // Markset: installed folders the app refused (a changed or unsigned Markset
+  // plugin, a broken manifest), with the reason from Rust.
+  const [problems, setProblems] = createSignal([]);
   const [bezigMet, setBezigMet] = createSignal(null); // id, 'file' of 'link'
   const [message, setMessage] = createSignal(null);
   const [catalogus, setCatalogus] = createSignal(null); // { items, problemen } | null
@@ -42,8 +45,9 @@ export default function ExtensionsPanel() {
   async function refreshList() {
     if (!isTauri()) { setPlugins([]); return; }
     try {
-      const { extensions } = await levenscyclus.lijstVers();
+      const { extensions, problems: refused } = await levenscyclus.lijstVers();
       setPlugins(extensions);
+      setProblems((refused || []).filter((p) => p.folder));
     } catch (err) {
       console.warn('[extensies] lijst ophalen mislukt', err);
     }
@@ -255,9 +259,12 @@ export default function ExtensionsPanel() {
 
       {/* ── Geïnstalleerd ─────────────────────────────────────────── */}
       <Show when={tab() === 'installed'}>
-        <Show when={plugins().length === 0}>
+        <Show when={plugins().length === 0 && problems().length === 0}>
           <p class="ext-empty">{t('extensionsPanel.noExtensions')}</p>
         </Show>
+        <For each={problems()}>
+          {(p) => <p class="ext-message ext-message-error" title={p.code}>{p.folder}: {p.error}</p>}
+        </For>
 
         <div class="ext-list">
           <For each={plugins()}>

@@ -2039,7 +2039,7 @@ fn read_plugin_file(plugin_id: String, file_path: String) -> Result<String, Stri
 /// or of a Markset plugin that is not signed (plugin_signing.rs).
 fn verify_plugin_bytes(plugin_dir: &std::path::Path, plugin_id: &str, file_path: &str, bytes: &[u8]) -> Result<(), String> {
     let was_signed = extensie_installatie::installed_as_signed(extensie_installatie::install_record(plugin_dir).as_ref());
-    plugin_signing::verify_loaded_file(plugin_dir, plugin_id, file_path, bytes, was_signed, plugin_signing::TRUSTED_KEYS)
+    plugin_signing::verify_loaded_file(plugin_dir, plugin_id, file_path, bytes, was_signed, &plugin_signing::keys())
         .map_err(|(code, message)| serde_json::json!({ "code": code, "message": message }).to_string())
 }
 

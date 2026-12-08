@@ -33,6 +33,21 @@ const MAX_SIGNATURE_FILE: u64 = 1024 * 1024;
 /// Incus Software's plugin key, made 2026-12-07 by pro/plugin/signing.mjs.
 pub const TRUSTED_KEYS: &[&str] = &["4D40rtSre79nG0ZAWG3887cb6QIKA32njd-uPTYIBHg"];
 
+#[cfg(test)]
+thread_local! {
+    /// Extra keys a test trusts on its own thread (never in a build).
+    pub static TEST_KEYS: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The keys to check against: [`TRUSTED_KEYS`] (and, in tests, `TEST_KEYS`).
+pub fn keys() -> Vec<&'static str> {
+    #[allow(unused_mut)]
+    let mut k = TRUSTED_KEYS.to_vec();
+    #[cfg(test)]
+    TEST_KEYS.with(|t| k.extend(t.borrow().iter().copied()));
+    k
+}
+
 /// An error as (code, message), turned into the caller's own error type.
 pub type SignError = (&'static str, String);
 
