@@ -66,3 +66,38 @@ test('the fs plugin has only the commands the app uses, and a deny list', () => 
   // the dialogs, drag-and-drop and the OS (granted one at a time).
   for (const a of scope.allow) assert.match(a, /^\$(APPDATA|APPCONFIG|APPCACHE|APPLOCALDATA|RESOURCE)\//, a);
 });
+
+// The Rust commands that read, write or grant a path the webview chose go
+// through path_guard (the deny list in any spelling); see path_guard.rs.
+test('Rust commands that touch a chosen path check it against the deny list', () => {
+  const src = (f) => read(`src-tauri/src/${f}`);
+  const body = (text, name) => {
+    const i = text.search(new RegExp(`fn ${name}\\s*\\(`));
+    assert.ok(i >= 0, `fn ${name} exists`);
+    return text.slice(i, text.indexOf('\n}', i));
+  };
+  const lib = src('lib.rs');
+  for (const name of ['write_file', 'write_file_atomic', 'write_file_new', 'write_downloaded_file_new', 'read_document_file',
+    'lock_document_file', 'lock_file', 'delete_file', 'rename_file', 'list_pdf_files', 'list_pdf_file_stats',
+    'page_content_size', 'open_pdf_in_default_viewer', 'allow_fs_scope']) {
+    assert.match(body(lib, name), /path_guard::check\(/, `${name} checks its path`);
+  }
+  assert.match(body(src('batch_ocr.rs'), 'batch_ocr_allow_output'), /path_guard::check\(/);
+  assert.match(body(src('batch_ocr.rs'), 'batch_ocr_list'), /path_guard::check\(/);
+  for (const name of ['shared_review_list', 'shared_review_read', 'shared_review_write']) {
+    assert.match(body(src('shared_review.rs'), name), /path_guard::check\(/, name);
+  }
+  assert.match(body(src('herstel.rs'), 'herstel_kopieer'), /path_guard::check\(/);
+  assert.match(body(src('handtekening.rs'), 'pdf_sign'), /path_guard::check\(/);
+  // The guard reads the capability's own deny list.
+  assert.match(src('path_guard.rs'), /include_str!\("\.\.\/capabilities\/default\.json"\)/);
+});
+
+test('the default viewer opens only folders and PDFs, never through cmd', () => {
+  const lib = read('src-tauri/src/lib.rs');
+  const i = lib.indexOf('fn open_pdf_in_default_viewer(');
+  const fn = lib.slice(i, lib.indexOf('\n}', i));
+  assert.doesNotMatch(fn, /Command::new\("cmd"\)/);
+  assert.match(fn, /eq_ignore_ascii_case\("pdf"\)/);
+  assert.match(fn, /is_dir\(\)/);
+});

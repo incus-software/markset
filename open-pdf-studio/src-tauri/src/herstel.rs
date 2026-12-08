@@ -464,7 +464,8 @@ pub async fn herstel_werkkopie(app: tauri::AppHandle, rel: String) -> Result<Str
 /// Schrijf een momentopname naar een door de gebruiker gekozen pad (Opslaan
 /// als…), atomisch.
 #[tauri::command]
-pub async fn herstel_kopieer(rel: String, doel: String) -> Result<(), String> {
+pub async fn herstel_kopieer(app: tauri::AppHandle, rel: String, doel: String) -> Result<(), String> {
+    crate::path_guard::check(&app, &doel)?;
     let bron = binnen(&rel)?;
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = std::fs::read(&bron).map_err(|e| e.to_string())?;

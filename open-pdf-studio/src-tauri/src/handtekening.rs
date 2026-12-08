@@ -101,6 +101,7 @@ pub async fn pdf_sign(
     tijdstempel_url: Option<String>,
 ) -> Result<String, OndertekenFout> {
     use tauri_plugin_fs::FsExt;
+    crate::path_guard::check(&app, &doel).map_err(|detail| OndertekenFout::Schrijven { detail })?;
     let wachtwoord = zeroize::Zeroizing::new(wachtwoord);
     let doel_pad = std::path::PathBuf::from(&doel);
     let pad = doel_pad.clone();

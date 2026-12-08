@@ -70,6 +70,7 @@ pub async fn batch_ocr_list(
     exclude: Option<String>,
 ) -> Result<BatchOcrFiles, String> {
     use tauri_plugin_fs::FsExt;
+    crate::path_guard::check(&app, &dir)?;
     let root = std::path::PathBuf::from(&dir);
     let walk = tauri::async_runtime::spawn_blocking(move || {
         let exclude = exclude.filter(|e| !e.trim().is_empty()).map(std::path::PathBuf::from);
@@ -89,6 +90,7 @@ pub async fn batch_ocr_list(
 #[tauri::command]
 pub fn batch_ocr_allow_output(app: tauri::AppHandle, dir: String) -> Result<bool, String> {
     use tauri_plugin_fs::FsExt;
+    crate::path_guard::check(&app, &dir)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("BATCH_OCR_OUTPUT:{e}"))?;
     app.fs_scope().allow_directory(Path::new(&dir), true).map_err(|e| e.to_string())?;
     Ok(true)
