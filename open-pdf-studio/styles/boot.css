@@ -1,0 +1,4 @@
+/* Markset: the first paint's background, before the theme loads. Was an inline
+   <style> in index.html; the CSP's style-src-elem allows no inline <style>. */
+html, body { margin: 0; padding: 0; background: #f5f5f5; }
+[data-theme="dark"], [data-theme="dark"] body { background: #1a1a2e; }

@@ -517,6 +517,7 @@ pub async fn scan_cad_file(
     path: String,
     search_paths: Option<Vec<String>>,
 ) -> Result<DrawingScan, String> {
+    crate::path_guard::check(&app, &path)?;
     let search_paths = bounded_search_paths(search_paths)?;
     let cancel = state.cancel_flag(&job_id)?;
     let path = PathBuf::from(path);

@@ -221,3 +221,10 @@
 .proofread-input.replace {
   border-color: #9900CC;
 }
+
+/* Markset: text layer spans are always invisible (the canvas shows the text).
+   Was a <style> element that pdf-viewport.js added at run time; the CSP's
+   style-src-elem 'self' allows no inserted <style>. */
+.textLayer span {
+  color: transparent !important;
+}

@@ -441,6 +441,7 @@ pub async fn open_protected_pdf(
     path: String,
     password: String,
 ) -> Result<GeopendBeveiligd, String> {
+    crate::path_guard::check(&app, &path)?;
     let wachtwoord = Zeroizing::new(password);
     let Some(bibliotheek) = crate::pdfium_renderer::bibliotheek_pad() else {
         return Err(OntsleutelFout::GeenPdfium("PDFium is not loaded".into()).code());
@@ -470,7 +471,8 @@ pub async fn open_protected_pdf(
 /// Is `password` het rechtenwachtwoord van het bestand op `path`? Voor de
 /// oudere methoden, die de app alleen via PDFium opent.
 #[tauri::command]
-pub async fn verify_pdf_owner_password(path: String, password: String) -> Result<bool, String> {
+pub async fn verify_pdf_owner_password(app: tauri::AppHandle, path: String, password: String) -> Result<bool, String> {
+    crate::path_guard::check(&app, &path)?;
     let wachtwoord = Zeroizing::new(password);
     let Some(bibliotheek) = crate::pdfium_renderer::bibliotheek_pad() else {
         return Err(OntsleutelFout::GeenPdfium("PDFium is not loaded".into()).code());

@@ -1763,13 +1763,20 @@ fn list_printer_spool() -> Result<Vec<String>, String> {
 /// dialog has merged it into the saved output (or after the user clicks
 /// Discard). The collection dialog calls this for each spool entry it
 /// consumed so the next print job starts fresh.
+/// True when `path` is a PDF file directly in `spool`, compared after
+/// resolving both (so no `..`, link or other spelling gets out of it).
+fn spool_bestand(spool: &std::path::Path, path: &std::path::Path) -> bool {
+    let (Ok(s), Ok(p)) = (std::fs::canonicalize(spool), std::fs::canonicalize(path)) else { return false };
+    p.parent() == Some(s.as_path()) && p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+}
+
 #[tauri::command]
 fn discard_spool_pdf(path: String) -> Result<bool, String> {
     let p = std::path::Path::new(&path);
-    // Safety: only allow deletion under the spool directory to prevent the
-    // dialog from accidentally being tricked into rm-rf'ing arbitrary files.
+    // Safety: only a PDF directly in the spool directory may be deleted.
+    // Compared after canonicalize: a plain starts_with let spool/../x through.
     let spool = get_printer_spool_dir()?;
-    if !p.starts_with(&spool) {
+    if !spool_bestand(std::path::Path::new(&spool), p) {
         return Err("Path is not in the printer spool directory".to_string());
     }
     std::fs::remove_file(p)
@@ -4246,6 +4253,26 @@ mod vp_title_tests {
             "Producer" => Object::String(b"x".to_vec(), StringFormat::Literal),
         })));
         assert_eq!(vp_pdf_title(&other), None);
+    }
+}
+
+#[cfg(test)]
+mod spool_bestand_tests {
+    use super::spool_bestand;
+
+    #[test]
+    fn only_a_pdf_directly_in_the_spool_folder() {
+        let base = std::env::temp_dir().join(format!("markset-spool-{}", std::process::id()));
+        let spool = base.join("spool");
+        std::fs::create_dir_all(spool.join("sub")).unwrap();
+        for f in ["job.pdf", "job.txt", "sub/inner.pdf"] { std::fs::write(spool.join(f), b"x").unwrap(); }
+        std::fs::write(base.join("outside.pdf"), b"x").unwrap();
+        assert!(spool_bestand(&spool, &spool.join("job.pdf")));
+        assert!(!spool_bestand(&spool, &spool.join("job.txt")), "not a PDF");
+        assert!(!spool_bestand(&spool, &spool.join("sub").join("inner.pdf")), "not directly in the spool");
+        assert!(!spool_bestand(&spool, &spool.join("..").join("outside.pdf")), "spool/../x starts with spool as text");
+        assert!(!spool_bestand(&spool, &spool.join("missing.pdf")));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

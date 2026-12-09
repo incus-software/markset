@@ -47,7 +47,11 @@
         "$LOCALDATA/Google/Chrome/User Data/**", "$LOCALDATA/Microsoft/Edge/User Data/**", "$DATA/Mozilla/Firefox/Profiles/**",
         "$LOCALDATA/Microsoft/Credentials/**", "$DATA/Microsoft/Credentials/**", "$DATA/Microsoft/Protect/**",
         "$DATA/Microsoft/Windows/Start Menu/Programs/Startup/**",
-        "$CONFIG/autostart/**", "$HOME/Library/LaunchAgents/**", "$HOME/Library/Keychains/**"
+        "$CONFIG/autostart/**", "$HOME/Library/LaunchAgents/**", "$HOME/Library/Keychains/**",
+        "$APPLOCALDATA/localstorage/**", "$APPLOCALDATA/databases/**", "$APPLOCALDATA/storage/**",
+        "$APPLOCALDATA/mediakeys/**", "$APPLOCALDATA/deviceidhashsalts/**", "$APPLOCALDATA/itp/**",
+        "$APPLOCALDATA/serviceworkers/**", "$APPLOCALDATA/hsts-storage/**", "$APPLOCALDATA/applications/**",
+        "$APPLOCALDATA/CacheStorage/**", "$APPLOCALDATA/WebKitCache/**", "$APPLOCALDATA/cookies"
       ]
     },
     "shell:allow-open",
