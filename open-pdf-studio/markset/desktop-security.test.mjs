@@ -23,6 +23,19 @@ test('the CSP allows no inline or eval script', () => {
   assert.deepEqual(csp['object-src'], ["'none'"]);
 });
 
+// <style> elements only from the app's own files: injected CSS (an SVG, a
+// plugin, a crafted document) can't restyle the UI. style="" attributes stay
+// allowed (Solid templates and upstream use hundreds of them). Plugins add CSS
+// through document.adoptedStyleSheets (Markset Pro 0.8.2 and later).
+test('the CSP blocks inline <style> elements', () => {
+  assert.deepEqual(csp['style-src'], ["'self'"]);
+  assert.deepEqual(csp['style-src-elem'], ["'self'"]);
+  assert.deepEqual(csp['style-src-attr'], ["'unsafe-inline'"]);
+  assert.doesNotMatch(read('index.html'), /<style[\s>]/i, 'index.html has an inline <style>');
+  assert.doesNotMatch(read('js/pdf/pdf-viewport.js'), /createElement\(\s*['"]style['"]\)/);
+  assert.match(read('styles/text-layer.css'), /\.textLayer span \{\s*color: transparent !important;/);
+});
+
 test('connect-src names hosts, not every https site', () => {
   for (const bad of ['*', 'https:', 'http:', 'wss:', 'ws:']) assert.ok(!csp['connect-src'].includes(bad), `connect-src has ${bad}`);
 });

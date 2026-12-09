@@ -1016,14 +1016,8 @@ function _tekenViewport() {
     // Spans altijd onzichtbaar (eenmalig). De selectiekleur komt alleen uit
     // styles/text-layer.css (#506): een tweede regel hier liep er eerder mee
     // uiteen en tekende de geselecteerde tekst in een vervangend lettertype.
-    if (!textLayer._selectionStyled) {
-      textLayer._selectionStyled = true;
-      const style = document.createElement('style');
-      style.textContent = `
-        .textLayer span { color: transparent !important; }
-      `;
-      textLayer.prepend(style);
-    }
+    // (.textLayer span { color: transparent } staat in styles/text-layer.css:
+    // de CSP laat geen ingevoegd <style>-element toe.)
   }
 
   // Sync link layer with viewport.
