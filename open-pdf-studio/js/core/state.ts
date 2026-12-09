@@ -78,6 +78,8 @@ export interface AppState {
   textSelection: TextSelection;
   /** Markeren in tekstmodus (#927): het selectiegereedschap markeert de tekst waar je overheen sleept. */
   textHighlightMode: boolean;
+  /** Markset: the Cloud Callout tool, the cloud tool that always attaches a callout note. */
+  cloudCalloutMode: boolean;
   search: SearchState;
 
   // Backward compat — interaction-store
@@ -187,6 +189,7 @@ export const state = createMutable<AppState>({
     pageNum: null
   },
   textHighlightMode: false,
+  cloudCalloutMode: false,
   search: {
     isOpen: false,
     query: '',

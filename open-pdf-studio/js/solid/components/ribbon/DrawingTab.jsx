@@ -10,7 +10,6 @@ import { startExtendTool } from '../../../tools/tools/extend-tool.js';
 import { startStretchTool } from '../../../tools/tools/stretch-tool.js';
 import { startEnlargeTool } from '../../../tools/tools/enlarge-tool.js';
 import { startFilletTool, startChamferTool } from '../../../tools/tools/corner-tools.js';
-import { startSpotCoordTool } from '../../../tools/tools/spot-coord-tool.js';
 import { startWallOpeningTool } from '../../../tools/tools/wall-opening-tool.js';
 import { tryStartGMove } from '../../../tools/g-move-mode.js';
 import { updateStatusMessage } from '../../../ui/chrome/status-bar.js';
@@ -30,16 +29,12 @@ import { explodeSelection, joinSelection, createCollection, explodeCollection } 
 import {
   handIcon, selectCommentsIcon, findIcon,
   lineIcon, arrowIcon, drawIcon, eraserIcon, rectIcon, polylineIcon, textboxIcon, noteIcon, ellipseIcon, circleIcon, countIcon,
-  calloutIcon, cloudIcon, cloudPolylineIcon,
-  measureDistanceIcon, measureAngleIcon, measurePerimeterIcon, measureAreaIcon,
   alignLeftIcon, alignTopIcon, alignBottomIcon,
   flipHIcon, flipVIcon, rotateCwIcon,
-  clearAllIcon, calibrateIcon
+  clearAllIcon
 } from '../../data/ribbonIcons.js';
 import { useTranslation } from '../../../i18n/useTranslation.js';
-import { createFullPageScaleRegion, invalidateScaleRegionCache } from '../../../annotations/scale-region.js';
 import { redrawAnnotations, redrawContinuous } from '../../../annotations/rendering.js';
-import { openDialog } from '../../../bridge.js';
 import CountGroupRibbonControls from './CountGroupRibbonControls.jsx';
 import WallRibbonControls from './WallRibbonControls.jsx';
 import { startNewCount } from '../../stores/countStore.js';
@@ -47,8 +42,6 @@ import { startNewCount } from '../../stores/countStore.js';
 // Nieuwe telling (#1004): het telpictogram met een plusteken.
 const countNewIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-linecap="round" stroke-width="2"><path d="M3 6v12M7 6v12M11 6v12M1 15.5L14 9"/><path d="M18.5 12v8M14.5 16h8"/></svg>`;
 
-// Schaalcontrole (#629): een maatlijn met een vinkje.
-const scaleCheckIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9h12M3 6v6M15 6v6"/><path d="M12 18l3 3 6-7" stroke-width="2"/></svg>`;
 
 // Generic placeholder icons for buttons without a dedicated icon
 const placeholderIcon = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="16" height="16" rx="0" stroke-dasharray="3 2"/><path d="M9 9 L15 15 M15 9 L9 15" stroke-width="1"/></svg>`;
@@ -64,7 +57,6 @@ const hatchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const imageIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M3 17l5-5 4 4 3-3 6 6"/></svg>`;
 const removeImageIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="13" height="13"/><circle cx="7" cy="7" r="1.3"/><path d="M3 12l3.5-3.5 3 3"/><path d="M14.5 14.5l6.5 6.5M21 14.5l-6.5 6.5"/></svg>`;
 const moveIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg>`;
-const spotCoordIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 20 L 11 13 M8 20 h8 M12 17 v6"/><circle cx="13" cy="11" r="3.2"/><path d="M13 6.5 v1.5 M13 14 v1.5 M8.5 11 h1.5 M16 11 h1.5"/></svg>`;
 const filletIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 20 H 9.5 A 6.5 6.5 0 0 0 16 13.5 V 4"/><path d="M4 4 H 10.5 M20 20 H 13.5" stroke-dasharray="2 2" stroke-width="1"/></svg>`;
 const chamferIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 20 H 8 L 16 4 H 20"/><path d="M4 4 H 8 M20 20 H 16" stroke-dasharray="2 2" stroke-width="1"/></svg>`;
 const copyAnnIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="8" y="8" width="12" height="12"/><rect x="4" y="4" width="12" height="12"/></svg>`;
@@ -76,17 +68,10 @@ const pasteIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const pasteInPlaceIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="6" y="4" width="12" height="16"/><rect x="9" y="2" width="6" height="3"/><circle cx="12" cy="13" r="2.5"/><path d="M12 8.5v2M12 15.5v2M7.5 13h2M14.5 13h2"/></svg>`;
 const cutIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 16 L20 4 M16 16 L4 4"/></svg>`;
 const deleteIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></svg>`;
-const tableIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/></svg>`;
 const knipselIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="5" width="13" height="10" stroke-dasharray="3 2"/><path d="M16 9h5v10H9v-4"/></svg>`;
 const knipselPlakIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="7" width="12" height="13"/><path d="M8 7V4h8v3"/><path d="M12 12l4 4-4 4" stroke-linecap="round"/></svg>`;
-const scaleRegionIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" stroke-dasharray="3 2"/><text x="12" y="16" font-size="8" font-weight="bold" text-anchor="middle" fill="currentColor" stroke="none">1:N</text></svg>`;
-const labelIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 12l5-5h13v10H7z"/><circle cx="11" cy="12" r="1.5"/></svg>`;
 // L-shape outline tool
 const lShapeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 3v12h12v6H6 4V3z" stroke-linejoin="round"/></svg>`;
-// Radius dimension: circle with a centre-to-rim line and 'R'
-const radiusIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="13" r="8"/><path d="M11 13 L19 8"/><text x="4" y="8" font-size="8" font-weight="bold" fill="currentColor" stroke="none">R</text></svg>`;
-// Diameter dimension: circle with a through line and diameter glyph
-const diameterIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="8"/><path d="M4 12 H20"/><path d="M8 5 L16 19" stroke-width="1"/></svg>`;
 // Explode: a shape bursting into separate segments
 const explodeIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 4 L9 9 M20 4 L15 9 M4 20 L9 15 M20 20 L15 15"/><rect x="10" y="10" width="4" height="4"/></svg>`;
 // Join: two segments merging into one at a node
@@ -212,7 +197,6 @@ export function DrawingGroups() {
   const { t } = useTranslation('ribbon');
   const { t: tProperties } = useTranslation('properties');
   const ro = () => noPdf() || isPdfAReadOnly();
-  const cs = t('common.comingSoon') || 'Coming soon';
 
   return (
     <>
@@ -343,16 +327,6 @@ export function DrawingGroups() {
           </RibbonGroup>
         </Show>
 
-        <Show when={state.currentTool === 'cloud' || state.currentTool === 'cloudPolyline'}>
-          <RibbonGroup label={t('comment.cloud')}>
-            <label class="ribbon-checkbox-option">
-              <input type="checkbox" checked={state.preferences.cloudAttachNote === true}
-                onChange={(e) => { state.preferences.cloudAttachNote = e.currentTarget.checked; savePreferences(); }} />
-              <span>{t('drawing.cloudAttachNote')}</span>
-            </label>
-          </RibbonGroup>
-        </Show>
-
         {/* TELGROEP — alleen bij het telgereedschap (#935): de groep waar
             nieuwe markeringen in komen, met het totaal per groep, de kleur
             van de hele groep en een nieuwe groep aanmaken. Nieuwe telling
@@ -397,101 +371,8 @@ export function DrawingGroups() {
             }} />
         </RibbonGroup>
 
-        {/* SCHAAL — moved here from the Opmerkingen tab: full labelled buttons
-            for Schaalgebied + Schaalgebied op pagina. */}
-        <RibbonGroup label={t('measure.scaleGroup') || 'Schaal'}>
-          {/* Documentschaal: referentielijn of een standaardschaal, metrisch
-              en imperiaal (#972). Was alleen via het contextmenu van een
-              meting bereikbaar. */}
-          <RibbonButton id="btn-calibrate-scale"
-            title={t('comment.calibrateTitle') || 'Scale Calibration'}
-            icon={calibrateIcon}
-            label={t('comment.calibrate') || 'Calibrate'}
-            disabled={ro()}
-            onClick={() => openDialog('calibration', { referencePixelLength: null })} />
-          <RibbonButton id="btn-create-scale-region"
-            title={t('comment.scaleRegion') || 'Draw a scale region with its own calibration'}
-            icon={scaleRegionIcon}
-            label={t('comment.scaleRegion') || 'Schaalgebied'}
-            disabled={ro()}
-            active={state.currentTool === 'scaleRegion'}
-            onClick={() => setTool('scaleRegion')} />
-          <RibbonButton id="btn-create-scale-region-full-page"
-            title={t('comment.scaleRegionFullPageTitle') || 'Place a scale region covering the whole page'}
-            icon={`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="20" height="20" stroke-dasharray="2 2"/><text x="12" y="15" font-size="7" font-weight="bold" text-anchor="middle" fill="currentColor" stroke="none">1:N</text></svg>`}
-            label={t('comment.scaleRegionFullPage') || 'Schaalgebied op pagina'}
-            disabled={ro()}
-            onClick={() => {
-              const ann = createFullPageScaleRegion();
-              if (!ann) return;
-              invalidateScaleRegionCache();
-              const doc = getActiveDocument();
-              if (doc?.viewMode === 'continuous') redrawContinuous();
-              else redrawAnnotations();
-              openDialog('scale-region', { annotationId: ann.id, pageNum: ann.page, isNew: true });
-            }} />
-          {/* Schaalcontrole (#629): een tweede bekende maat nameten. */}
-          <RibbonButton id="btn-scale-check"
-            title={t('measure.scaleCheckTitle')}
-            icon={scaleCheckIcon}
-            label={t('measure.scaleCheck')}
-            disabled={ro()}
-            onClick={() => openDialog('scale-check', {})} />
-        </RibbonGroup>
-
-        {/* De stavenreeks staat bewust NIET op de ribbon maar in het
-            toolpalette (NL IFC Bouw), bij de andere constructieve objecten. */}
-
-        {/* ANNOTATE */}
-        <RibbonGroup label={t('drawing.annotate')}>
-          <RibbonButtonStack>
-            <RibbonButton size="small" id="dr-area" title={t('measure.measureArea') || 'Oppervlakte meten'} icon={measureAreaIcon} label={t('drawing.area') || 'Oppervlakte'}
-              disabled={ro()} active={state.currentTool === 'measureArea'} onClick={() => setTool('measureArea')} />
-            <RibbonButton size="small" id="dr-length" title={t('measure.measureDistance')} icon={measureDistanceIcon} label={t('drawing.length') || 'Lengte'}
-              disabled={ro()} active={state.currentTool === 'measureDistance'} onClick={() => setTool('measureDistance')} />
-          </RibbonButtonStack>
-          <RibbonButtonStack>
-            {/* "Uitgelijnd" + "Lineair" merged into a single Maatlijn button —
-                both fired the same measureDistance tool anyway. */}
-            <RibbonButton size="small" id="dr-dimension" title={t('measure.measureDistance')} icon={measureDistanceIcon} label={t('drawing.dimension') || 'Maatlijn'}
-              disabled={ro()} active={state.currentTool === 'measureDistance'} onClick={() => setTool('measureDistance')} />
-            <RibbonButton size="small" id="dr-angular" title={t('measure.measureAngle')} icon={measureAngleIcon} label={t('drawing.angular')}
-              disabled={ro()} active={state.currentTool === 'measureAngle'} onClick={() => setTool('measureAngle')} />
-          </RibbonButtonStack>
-          <RibbonButtonStack>
-            {/* Spot Coord — één klik labelt de X,Y-coördinaten van een punt */}
-            <RibbonButton size="small" id="dr-spot-coord" title={t('drawing.spotCoord')} icon={spotCoordIcon} label={t('drawing.spotCoord')}
-              disabled={ro()} active={state.currentTool === 'spotCoord'} onClick={() => startSpotCoordTool()} />
-            {/* Radius — 2-click radius dimension (centre → rim) */}
-            <RibbonButton size="small" id="dr-radius" title={t('drawing.radius')} icon={radiusIcon} label={t('drawing.radius')}
-              disabled={ro()} active={state.currentTool === 'radius'} onClick={() => setTool('radius')} />
-            {/* Diameter — 2-click diameter dimension (side → side) */}
-            <RibbonButton size="small" id="dr-diameter" title={t('drawing.diameter')} icon={diameterIcon} label={t('drawing.diameter')}
-              disabled={ro()} active={state.currentTool === 'diameter'} onClick={() => setTool('diameter')} />
-          </RibbonButtonStack>
-          <RibbonButtonStack>
-            {/* Nulpunt van de coördinaatlabels van dit blad */}
-            <RibbonButton size="small" id="dr-coord-origin" title={t('drawing.coordOrigin')} icon={spotCoordIcon} label={t('drawing.coordOrigin')}
-              disabled={ro()} active={state.currentTool === 'coordOrigin'} onClick={() => openDialog('coord-origin', {})} />
-          </RibbonButtonStack>
-          <RibbonButtonStack>
-            <RibbonButton size="small" id="dr-leader" title={t('comment.callout')} icon={calloutIcon} label={t('drawing.leader')}
-              disabled={ro()} active={state.currentTool === 'callout'} onClick={() => setTool('callout')} />
-            <RibbonButton size="small" id="dr-label" title={t('drawing.label')} icon={labelIcon} label={t('drawing.label')}
-              disabled={ro()} active={state.currentTool === 'textbox'} onClick={() => setTool('textbox')} />
-            {/* Table — no scheduleTable tool registered; deferred */}
-            <RibbonButton size="small" id="dr-table" title={cs} icon={tableIcon} label={t('drawing.table')}
-              disabled={true} />
-          </RibbonButtonStack>
-          <RibbonButtonStack>
-            <RibbonButton size="small" id="dr-cloud" title={t('comment.cloud')} icon={cloudIcon} label={t('comment.cloud')}
-              disabled={ro()} active={state.currentTool === 'cloud'} onClick={() => setTool('cloud')} />
-            <RibbonButton size="small" id="dr-cloud-polyline" title={t('comment.cloudPolyline')} icon={cloudPolylineIcon} label={t('comment.cloudPolyline')}
-              disabled={ro()} active={state.currentTool === 'cloudPolyline'} onClick={() => setTool('cloudPolyline')} />
-            <RibbonButton size="small" id="dr-measure" title={t('measure.measurePerimeter')} icon={measurePerimeterIcon} label={t('drawing.measure')}
-              disabled={ro()} active={state.currentTool === 'measurePerimeter'} onClick={() => setTool('measurePerimeter')} />
-          </RibbonButtonStack>
-        </RibbonGroup>
+        {/* Markset: the Scale group and the Annotate group (measuring, dimensions,
+            clouds) moved to the Measure and Annotation tabs, so each tool has one place. */}
 
         {/* MODIFY — icon-only buttons (issue #278: "Wijzigen" toont alleen
             iconen; volledige naam blijft als tooltip beschikbaar). */}

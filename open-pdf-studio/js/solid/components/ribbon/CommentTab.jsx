@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import RibbonGroup from './RibbonGroup.jsx';
 import AdaptiveGroups from './AdaptiveGroups.jsx';
 import RibbonButton from './RibbonButton.jsx';
@@ -15,7 +15,6 @@ import { recordClearPage, recordClearAll, recordAdd } from '../../../core/undo-m
 import { hideProperties } from '../../../ui/panels/properties-panel.js';
 import { clearSelection } from '../../../core/stores/selection-helpers.js';
 import { redrawAnnotations, redrawContinuous } from '../../../annotations/rendering.js';
-import { showCalibrationDialog } from '../../../annotations/measurement.js';
 import {
   highlightIcon, textHighlightIcon, freehandIcon, lineIcon, arrowIcon, polylineIcon,
   rectIcon, ellipseIcon, polygonIcon, cloudIcon, cloudPolylineIcon,
@@ -23,31 +22,26 @@ import {
   stampIcon, signatureIcon, digitalSignIcon,
   redactionIcon, applyRedactionsIcon,
   clearPageIcon, clearAllIcon, flattenAllIcon, unflattenAllIcon,
-  measureDistanceIcon, measureAreaIcon, measurePerimeterIcon, measureAngleIcon, calibrateIcon
 } from '../../data/ribbonIcons.js';
 
 import { useTranslation } from '../../../i18n/useTranslation.js';
 import { setPickerOpen as setParametricPickerOpen } from '../../stores/parametricSymbolStore.js';
 import { savePreferences } from '../../../core/preferences.js';
-import { toggleSchedule, scheduleVisible } from '../../stores/scheduleStore.js';
 import { isDynamicScalingEnabled, setDynamicScalingEnabled } from '../../../annotations/dynamic-scaling.js';
 import PrefSelect from '../preferences/PrefSelect.jsx';
-import { registerMarksetScaleTools, openSetScale, startCalibrate, CALIBRATE_TOOL } from '../../../../markset/scale-tools.js'; // Markset
-
 import { registerTextHighlighter, TEXT_HIGHLIGHTER_TOOL } from '../../../../markset/text-highlighter.js'; // Markset
+import { startCloudCallout, isCloudCalloutActive, CLOUD_CALLOUT_HINT } from '../../../../markset/cloud-callout.js'; // Markset
 
-registerMarksetScaleTools(); // Markset: the Calibrate tool
 registerTextHighlighter(); // Markset: the Text Highlighter
+// Markset: a cloud with a leader to a note box.
+const cloudCalloutIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5a2.5 2.5 0 0 1 1-4.8 3 3 0 0 1 5.3-1.6 2.6 2.6 0 0 1 4.4 1.7 2.3 2.3 0 0 1-.4 4.6H5a2 2 0 0 1-1.5-.9z"/><path d="M14 13.4l3.5 3.6"/><rect x="15.5" y="17" width="7" height="5" rx=".5"/></svg>`;
 // Markset: a highlighter pen over a line of text.
 const highlightTextIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="15.5" width="20" height="6" fill="#FFE600" stroke="none" opacity=".75"/><path stroke-width="1.5" stroke-linejoin="round" d="M14.5 3.5l4 4-7 7H7.5v-4z"/><path stroke-width="1.5" d="M7.5 14.5L5 17h4"/><line x1="3" y1="19.5" x2="21" y2="19.5" stroke-width="1.2"/></svg>`;
-const setScaleIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2.5" y="8" width="19" height="8" rx="1" stroke-width="1.5"/><path stroke-width="1.2" d="M6 8v3m3-3v4.5M12 8v3m3-3v4.5M18 8v3"/></svg>`; // Markset
 import { toggleProofreading, PROOFREAD_TOOL } from '../../../tools/proofreading-mode.js';
 import { startLink, LINK_TOOL } from '../../../annotations/link/link-maken.js';
 
 // Proofreading (#508): lines of text, a struck word (red) and an insert caret (blue).
 const proofreadIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><line x1="3" y1="5" x2="21" y2="5" stroke-width="1.5"/><line x1="3" y1="11" x2="8" y2="11" stroke-width="1.5"/><line x1="10" y1="11" x2="21" y2="11" stroke-width="1.5"/><line x1="10" y1="11" x2="16" y2="11" stroke="#FF0000" stroke-width="2"/><line x1="3" y1="17" x2="21" y2="17" stroke-width="1.5"/><path d="M6 21.5 L8.5 17.5 L11 21.5" stroke="#0066FF" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
-
-const scheduleIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1.5" stroke-width="1.5"/><line x1="3" y1="8" x2="21" y2="8" stroke-width="1.5"/><line x1="3" y1="13" x2="21" y2="13" stroke-width="1"/><line x1="3" y1="18" x2="21" y2="18" stroke-width="1"/><line x1="9" y1="8" x2="9" y2="21" stroke-width="1"/><line x1="15" y1="8" x2="15" y2="21" stroke-width="1"/></svg>`;
 
 // The comment groups are exported as a standalone fragment so the merged
 // "Tekenen & annotatie" tab (AnnotateTab) can compose them alongside the
@@ -65,7 +59,8 @@ export function CommentGroups() {
         {/* Drawing tools (line/arrow/polyline/arc/spline/rect/ellipse/polygon/cloud/cloudPolyline/filledArea/freehand)
             were moved to the dedicated Drawing tab. Comment tab keeps only
             comment-style annotations (highlight, callout, note, stamp, etc.). */}
-        <RibbonGroup label={t('comment.drawing')}>
+        {/* Markset: "Markup", not upstream's "Drawing" (the Drawing tab has the drawing tools). */}
+        <RibbonGroup label="Markup">
           {/* Markeren (#927): gebied (vak trekken) of tekst (over tekst
               slepen). De hoofdknop gebruikt de laatst gekozen modus en
               wisselt als hij al aan staat; het menu kiest een modus. */}
@@ -101,7 +96,26 @@ export function CommentGroups() {
           <RibbonButton id="tool-highlight-text" title="Highlight Text: drag across text or double-click a word, then type a note and press Enter, or press Esc to skip it."
             icon={highlightTextIcon} label="Highlight Text"
             disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === TEXT_HIGHLIGHTER_TOOL} onClick={() => setTool(TEXT_HIGHLIGHTER_TOOL)} />
+          {/* Markset: revision clouds with the other markups (they were in the
+              Drawing tab's Annotate group); the ids stay, so shortcuts keep working. */}
+          <RibbonButton id="dr-cloud" title={t('comment.cloud')} icon={cloudIcon} label={t('comment.cloud')}
+            disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'cloud' && !isCloudCalloutActive()} onClick={() => setTool('cloud')} />
+          {/* Markset: a cloud with a callout note attached, for review comments (markset/cloud-callout.js). */}
+          <RibbonButton id="tool-cloud-callout" title={CLOUD_CALLOUT_HINT} icon={cloudCalloutIcon} label="Cloud Callout"
+            disabled={noPdf() || isPdfAReadOnly()} active={isCloudCalloutActive()} onClick={startCloudCallout} />
+          <RibbonButton id="dr-cloud-polyline" title={t('comment.cloudPolyline')} icon={cloudPolylineIcon} label={t('comment.cloudPolyline')}
+            disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'cloudPolyline'} onClick={() => setTool('cloudPolyline')} />
         </RibbonGroup>
+
+        <Show when={(state.currentTool === 'cloud' && !isCloudCalloutActive()) || state.currentTool === 'cloudPolyline'}>
+          <RibbonGroup label={t('comment.cloud')}>
+            <label class="ribbon-checkbox-option">
+              <input type="checkbox" checked={state.preferences.cloudAttachNote === true}
+                onChange={(e) => { state.preferences.cloudAttachNote = e.currentTarget.checked; savePreferences(); }} />
+              <span>{t('drawing.cloudAttachNote')}</span>
+            </label>
+          </RibbonGroup>
+        </Show>
 
         <RibbonGroup label={t('comment.text')}>
           {/* Markset: plain text, a text box without border or fill that can be moved,
@@ -240,51 +254,8 @@ export function CommentGroups() {
           </RibbonButtonStack>
         </RibbonGroup>
 
-        <RibbonGroup label={t('measure.tools') || 'METEN'}>
-          <RibbonButtonStack>
-            <RibbonButton size="small" id="tool-measure-distance" title={t('measure.measureDistance') || 'Afstand meten'} icon={measureDistanceIcon} label={t('measure.distance') || 'Afstand'}
-              disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'measureDistance'} onClick={() => setTool('measureDistance')} />
-            <RibbonButton size="small" id="tool-measure-area" title={t('measure.measureArea') || 'Oppervlakte meten'} icon={measureAreaIcon} label={t('measure.area') || 'Oppervlakte'}
-              disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'measureArea'} onClick={() => setTool('measureArea')} />
-          </RibbonButtonStack>
-          <RibbonButtonStack>
-            <RibbonButton size="small" id="tool-measure-perimeter" title={t('measure.measurePerimeter') || 'Omtrek meten'} icon={measurePerimeterIcon} label={t('measure.perimeter') || 'Omtrek'}
-              disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'measurePerimeter'} onClick={() => setTool('measurePerimeter')} />
-            <RibbonButton size="small" id="tool-measure-angle" title={t('measure.measureAngle') || 'Hoek meten'} icon={measureAngleIcon} label={t('measure.angle') || 'Hoek'}
-              disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'measureAngle'} onClick={() => setTool('measureAngle')} />
-          </RibbonButtonStack>
-          {/* Schaal instellen bij de meetgereedschappen (#972): referentielijn
-              of standaardschaal, metrisch en imperiaal. */}
-          <RibbonButtonStack>
-            <RibbonButton size="small" id="tool-measure-calibrate" title={t('comment.calibrateTitle') || 'Scale Calibration'} icon={calibrateIcon} label={t('comment.calibrate') || 'Calibrate'}
-              disabled={noPdf() || isPdfAReadOnly()} onClick={() => showCalibrationDialog()} />
-          </RibbonButtonStack>
-        </RibbonGroup>
-
-        {/* Schaal group (Schaalgebied / Schaalgebied op pagina) moved to the
-            Tekenen tab — see DrawingTab.jsx. */}
-
-        {/* Markset: the document's measuring scale, next to the measuring tools */}
-        <RibbonGroup label="Scale">
-          <RibbonButton id="btn-markset-set-scale"
-            title="Set the drawing scale (e.g. 1/4&quot; = 1'-0&quot;), or read it from the title block"
-            icon={setScaleIcon} label="Set Scale"
-            disabled={noPdf() || isPdfAReadOnly()} onClick={openSetScale} />
-          <RibbonButton id="btn-markset-calibrate"
-            title="Calibrate: click both ends of a dimension you know, then type its length"
-            icon={calibrateIcon} label="Calibrate"
-            disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === CALIBRATE_TOOL} onClick={startCalibrate} />
-        </RibbonGroup>
-
-        <RibbonGroup label={t('measure.schedule') || 'HOEVEELHEDEN'}>
-          <RibbonButton id="btn-open-schedule"
-            title={t('measure.openSchedule') || 'Hoeveelheden'}
-            icon={scheduleIcon}
-            label={t('measure.takeOff') || 'Hoeveelheden'}
-            disabled={noPdf()}
-            active={scheduleVisible()}
-            onClick={toggleSchedule} />
-        </RibbonGroup>
+        {/* Markset: the measuring tools, the scale and quantities are on the
+            Measure tab (MeasureTab.jsx). */}
     </>
   );
 }

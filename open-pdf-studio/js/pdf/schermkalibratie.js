@@ -1,4 +1,4 @@
-// Schermkalibratie (issue #520): "Werkelijke grootte" (Ctrl+0, de knop 100%)
+// Schermkalibratie (issue #520): "Werkelijke grootte" (Ctrl+1, de knop 100%)
 // op de echte papiermaat laten uitkomen.
 //
 // Zonder kalibratie bepaalt de voorkeur 'Schermresolutie voor 100% zoom'

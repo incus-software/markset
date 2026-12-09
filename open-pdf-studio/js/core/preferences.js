@@ -11,6 +11,7 @@ import { usMeasureFallback } from '../../markset/us-units.js'; // Markset
 import { marksetPrefMigrations } from '../../markset/pref-migrations.js'; // Markset
 import { saveTextStyleDefault, textStyleDefault, migrateTextStyles } from '../../markset/text-defaults.js'; // Markset
 import { styleTypeOf } from '../../markset/plain-text.js'; // Markset
+import { setSymbolDefaultFromStamp } from '../../markset/symbol-default-color.js'; // Markset
 import { randkleurenUitVoorkeur } from '../annotations/fill-utils.js';
 import { writeStylePrefs, pasTekststijlToe } from './style-prefs.js';
 import { prefsForStorage, keepPrefsAsOwn } from '../tools/tool-set-session.js';
@@ -244,6 +245,12 @@ export { getStyleMapping };
 // Set the current annotation's style as default for its type
 export function setAsDefaultStyle(annotation) {
   if (!annotation) return;
+  // Markset: a palette symbol keeps its own default color (stamps have no style type).
+  if (setSymbolDefaultFromStamp(annotation, state.preferences)) {
+    savePreferences();
+    updateStatusMessage('Symbol color set as default for new copies of this symbol');
+    return;
+  }
   const written = new Set();
   if (!writeStylePrefs(annotation, state.preferences, written)) return;
   // With a tool set item active (#311) these keys may hold the item's

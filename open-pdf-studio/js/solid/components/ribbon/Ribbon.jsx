@@ -22,6 +22,7 @@ import { maakTabLader, zetTabLader, naDeStart } from './lint-tab-laden.js';
 // of eerder bij het eerste gebruik. Na het laden tekent een tabblad synchroon.
 const DrawingTab = lazy(() => import('./DrawingTab.jsx'));
 const CommentTab = lazy(() => import('./CommentTab.jsx'));
+const MeasureTab = lazy(() => import('./MeasureTab.jsx')); // Markset
 const ViewTab = lazy(() => import('./ViewTab.jsx'));
 const OrganizeTab = lazy(() => import('./OrganizeTab.jsx'));
 const HelpTab = lazy(() => import('./HelpTab.jsx'));
@@ -29,7 +30,7 @@ const FormatTab = lazy(() => import('./FormatTab.jsx'));
 const ArrangeTab = lazy(() => import('./ArrangeTab.jsx'));
 const ImageTab = lazy(() => import('./ImageTab.jsx'));
 const tabLader = maakTabLader({
-  home: HomeTab, drawing: DrawingTab, comment: CommentTab, view: ViewTab, organize: OrganizeTab,
+  home: HomeTab, drawing: DrawingTab, comment: CommentTab, measure: MeasureTab, view: ViewTab, organize: OrganizeTab,
   help: HelpTab, format: FormatTab, arrange: ArrangeTab, image: ImageTab,
 });
 zetTabLader(tabLader);
@@ -69,7 +70,7 @@ zetLintUitvoerder((knopId, tab) => {
   return tabLader.laad(tab).then((ok) => ok && klikLintKnop(knopId, tab));
 });
 
-// De ingebouwde tab-id's ('measure' is de oude naam van 'comment').
+// De ingebouwde tab-id's. Markset: 'measure' is weer een eigen tabblad (Meten).
 const INGEBOUWDE_TABBLADEN = new Set(['home', 'view', 'drawing', 'comment', 'measure', 'organize', 'pro', 'help', 'format', 'arrange', 'image']);
 
 export default function Ribbon() {
@@ -150,10 +151,9 @@ export default function Ribbon() {
     queueMicrotask(() => { if (weg.isConnected) focusInStrook = false; });
   };
 
-  // The "Annotatie" tab (former 'comment') also covers the legacy 'measure'
-  // tab id so any old code path that activates 'measure' lands there.
-  const commentActive = () =>
-    activeTab() === 'comment' || activeTab() === 'measure';
+  // Markset: 'measure' is its own tab again (the Measure tab), so only
+  // 'comment' opens the Annotation tab.
+  const commentActive = () => activeTab() === 'comment';
 
   const ribbonCollapsed = () => state.preferences.ribbonCollapsed === true;
   const toggleCollapsed = () => {
@@ -167,7 +167,7 @@ export default function Ribbon() {
   // dezelfde titel klapt het weer in. Het pijltje zet het vast open.
   const [tijdelijk, setTijdelijk] = createSignal(false);
   const inhoudZichtbaar = () => !ribbonCollapsed() || tijdelijk();
-  const isHuidigeTab = (id) => (id === 'comment' || id === 'measure') ? commentActive() : activeTab() === id;
+  const isHuidigeTab = (id) => activeTab() === id;
   const kiesTab = (id) => {
     setTijdelijk(tijdelijkNaTabKlik({ ingeklapt: ribbonCollapsed(), tijdelijkOpen: tijdelijk(), zelfdeTab: isHuidigeTab(id) }));
     setActiveTab(id);
@@ -214,6 +214,10 @@ export default function Ribbon() {
         <RibbonTab label={t('tabs.comment')} dataTab="comment"
           isActive={commentActive()}
           onClick={() => kiesTab('comment')} />
+        {/* Markset: measuring, scale and quantities on a tab of their own. */}
+        <RibbonTab label={t('tabs.measure')} dataTab="measure"
+          isActive={activeTab() === 'measure'}
+          onClick={() => kiesTab('measure')} />
         <RibbonTab label={t('tabs.organize')} dataTab="organize"
           isActive={activeTab() === 'organize'}
           onClick={() => kiesTab('organize')} />
@@ -273,6 +277,7 @@ export default function Ribbon() {
         <Switch>
           <Match when={activeTab() === 'drawing'}><DrawingTab /></Match>
           <Match when={commentActive()}><CommentTab /></Match>
+          <Match when={activeTab() === 'measure'}><MeasureTab /></Match>
           <Match when={activeTab() === 'home'}><HomeTab /></Match>
           <Match when={activeTab() === 'view'}><ViewTab /></Match>
           <Match when={activeTab() === 'organize'}><OrganizeTab /></Match>

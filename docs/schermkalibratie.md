@@ -1,6 +1,6 @@
 # Schermkalibratie: Werkelijke grootte op ware maat (#520)
 
-"Werkelijke grootte" (Ctrl+0, de knop **100%** op het tabblad Start) laat een
+"Werkelijke grootte" (Ctrl+1, de knop **100%** op het tabblad Start) laat een
 PDF zien op zijn echte papiermaat, als het scherm gekalibreerd is.
 
 ## Gedrag
@@ -51,7 +51,7 @@ schermschaal van het besturingssysteem telt dus niet dubbel mee.
   grootte en is het andere scherm (met een andere schermschaal) ook
   gekalibreerd, dan springt de zoom naar de werkelijke grootte van dat scherm.
   Is het andere scherm niet gekalibreerd, dan blijft de zoom staan; druk daar
-  zo nodig opnieuw op Ctrl+0.
+  zo nodig opnieuw op Ctrl+1.
 - **Schermschaal of webview-zoom wijzigen** verandert het aantal CSS-pixels per
   inch. Na zo'n wijziging hoort een nieuwe kalibratie bij die nieuwe schaal.
 - **Extern bureaublad en beamers** hebben geen vaste fysieke maat; een

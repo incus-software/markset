@@ -6,8 +6,8 @@
 // Geen Solid hier: Ribbon.jsx geeft de componenten (solid `lazy()`, met
 // `.preload()`) mee, zodat de logica los te testen is.
 
-// 'measure' is de oude naam van 'comment'.
-const ALIAS = { measure: 'comment' };
+// Markset: 'measure' is weer een eigen tabblad (Meten), geen alias meer.
+const ALIAS = {};
 
 let _lader = null;
 

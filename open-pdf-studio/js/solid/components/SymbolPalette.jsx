@@ -32,6 +32,7 @@ import { setPendingSymbolId, setPendingSymbolWithParams } from '../stores/parame
 import ProToolGroup from '../../../markset/pro-group/ProToolGroup.jsx'; // Markset
 import { symboolSchaal, setSymboolSchaal } from '../../symbols/symbol-scale-store.js';
 import { marksetSymbolSvg, marksetSymbolOverrides } from '../../../markset/library/index.js'; // Markset
+import { withSymbolDefaultColor } from '../../../markset/symbol-default-color.js'; // Markset
 import { SCHAAL_STAPPEN, schaalLabel, leesSchaalInvoer, volgendeSchaalStap } from '../../symbols/symbol-scale.js';
 import useDropdown from './preferences/useDropdown.js';
 import { useTranslation } from '../../i18n/useTranslation.js';
@@ -214,7 +215,7 @@ function SymboolMiniatuur(props) {
         </Show>
       </span>
     }>
-      <span class={props.class} title={props.title} innerHTML={colorizeSvg(props.sym.svg, props.cat.color)} />
+      <span class={props.class} title={props.title} innerHTML={withSymbolDefaultColor(props.sym, colorizeSvg(props.sym.svg, props.cat.color), state.preferences)} />{/* Markset: saved symbol color */}
     </Show>
   );
 }

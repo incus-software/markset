@@ -255,6 +255,8 @@ export function setTool(tool) {
   // markeren (highlight-mode.js, #927); elke keuze van een gereedschap, ook
   // Selecteren, zet dat uit. De knop Markeren zet het direct daarna weer aan.
   state.textHighlightMode = false;
+  // Markset: likewise Cloud Callout (cloud-callout.js) sets this right after.
+  state.cloudCalloutMode = false;
 
   // Deactivate the current tool via lifecycle
   if (state.currentTool !== tool) {

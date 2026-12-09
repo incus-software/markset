@@ -1,4 +1,4 @@
-// Markset: Set Scale and Calibrate on the Annotation tab, next to the
+// Markset: Set Scale and Calibrate on the Measure tab, next to the
 // measuring tools. Upstream has both in its calibration dialog, but reaches
 // it only from a measured line's right-click menu.
 //
@@ -9,7 +9,7 @@
 //    document's measuring scale and updates the existing measurements.
 //
 // Areas drawn at another scale (enlarged plans, details) still use a scale
-// region from the Drawing tab; a region wins over the document scale.
+// region from the Measure tab; a region wins over the document scale.
 import { registerTool } from '../js/tools/tool-registry.js';
 import { applyToolTransform } from '../js/tools/tool-context.js';
 import { openDialog } from '../js/solid/stores/dialogStore.js';

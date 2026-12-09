@@ -1187,17 +1187,17 @@ async function voerStandaardToetsUit(e) {
     e.preventDefault();
     import('../pdf/renderer.js').then(m => m.zoomOut());
   } else if (ctrl && e.key === '0') {
-    if (!aan(e, 'view.actualSize', 'Ctrl+0')) return;
-    e.preventDefault();
-    actualSize();
-  } else if (ctrl && e.key === '1') {
-    if (!aan(e, 'view.fitWidth', 'Ctrl+1')) return;
-    e.preventDefault();
-    fitWidth();
-  } else if (ctrl && e.key === '2') {
-    if (!aan(e, 'view.fitPage', 'Ctrl+2')) return;
+    if (!aan(e, 'view.fitPage', 'Ctrl+0')) return;
     e.preventDefault();
     fitPage();
+  } else if (ctrl && e.key === '1') {
+    if (!aan(e, 'view.actualSize', 'Ctrl+1')) return;
+    e.preventDefault();
+    actualSize();
+  } else if (ctrl && e.key === '2') {
+    if (!aan(e, 'view.fitWidth', 'Ctrl+2')) return;
+    e.preventDefault();
+    fitWidth();
   } else if (ctrl && e.key === '5') {
     if (!aan(e, 'view.thinLines', 'Ctrl+5')) return;
     e.preventDefault();

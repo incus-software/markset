@@ -43,3 +43,32 @@ html[data-theme="light"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* --- Ribbon groups fit under the larger group labels --------------------
+   The 11px group labels are 3px taller than upstream's 9px ones, so a group
+   now has 71px for its buttons instead of 74. Two groups were taller than
+   that: the Draw grid (three rows of 26px icons, 78px) and the Clipboard
+   stack (three 24px icons, 74px). They pushed their labels below the others
+   and half off the ribbon. The rows are now 23px, and a group's buttons can
+   no longer push its label down. */
+html .ribbon-group-content { min-height: 0; }
+html .ribbon-group-compact:not(.ribbon-group-ruim) .ribbon-btn,
+html .ribbon-group-compact:not(.ribbon-group-ruim) .ribbon-btn.small,
+html .ribbon-group-compact:not(.ribbon-group-ruim) .ribbon-btn.medium { height: calc(23px * var(--ui-scale, 1)); }
+html .ribbon-btn.small.icon-only,
+html .ribbon-btn.medium.icon-only,
+html .ribbon-group-icon-only:not(.ribbon-group-ruim) .ribbon-btn.small,
+html .ribbon-group-icon-only:not(.ribbon-group-ruim) .ribbon-btn.medium { height: calc(23px * var(--ui-scale, 1)); }
+html .ribbon-btn-stack:has(> .ribbon-btn.icon-only) { gap: 0; }
+
+/* Snap options: equal columns and a 2px gap between the rows, so the boxes
+   of the snap modes that are on line up instead of touching. */
+html .ribbon-snap-options {
+  grid-template-rows: repeat(3, calc(22px * var(--ui-scale, 1)));
+  grid-auto-columns: 1fr;
+  gap: calc(2px * var(--ui-scale, 1));
+  align-content: start;
+  align-self: flex-start;
+  height: auto;
+}
+html .ribbon-snap-options .ribbon-btn.small { width: auto; }

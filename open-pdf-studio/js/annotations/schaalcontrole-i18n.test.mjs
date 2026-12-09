@@ -81,7 +81,7 @@ test('elke sleutel in de code bestaat in het Engels', () => {
   for (const s of ['ok', 'warn', 'fail']) gebruikt.add(`dialogs:scaleCheck.status_${s}`);
   assert.ok(gebruikt.size >= 40, `${gebruikt.size} sleutels`);
   for (const sleutel of gebruikt) assert.ok(sleutel in en, `${sleutel} ontbreekt`);
-  assert.match(bron('../solid/components/ribbon/DrawingTab.jsx'), /t\('measure\.scaleCheck'\)/);
+  assert.match(bron('../solid/components/ribbon/MeasureTab.jsx'), /t\('measure\.scaleCheck'\)/); // Markset: Measure tab
   assert.match(bron('../solid/components/ContextMenu.jsx'), /t\('annotation\.checkScale'\)/);
   const tab = bron('../solid/components/preferences/AnnotationsTab.jsx');
   for (const k of VOORKEUREN) assert.ok(tab.includes(`t('measurement.${k}')`), k);
