@@ -2,6 +2,7 @@
 // bundled by Vite, so the Starter Library works offline and survives updates.
 import { state } from '../../js/core/state.js';
 import { recolorSvg } from '../../js/annotations/svg-stroke-color.js';
+import { symbolDefaultColor, withSymbolDefaultColor } from '../symbol-default-color.js';
 import { bundledGroups, symbolForShortcut } from './bundle.js';
 import './symbol-tiles.css'; // white "paper" tiles behind symbol previews
 import { registerMarksetTemplates, smartPaletteEntries } from '../smart/index.js';
@@ -25,8 +26,13 @@ export const MARKSET_CATEGORIES = bundledGroups(files).map(g => (SMART_GROUP[g.i
 
 export const DEFAULT_REVIEW_MARK_COLOR = '#000000'; // the Black scheme
 
-/** The SVG to place: review marks take the review mark color preference. */
+/**
+ * The SVG to place: the symbol's own default color (Set as Default on a
+ * placed copy, symbol-default-color.js), else review marks take the review
+ * mark color preference.
+ */
 export function marksetSymbolSvg(symbol, svg) {
+  if (symbolDefaultColor(symbol?.id, state.preferences)) return withSymbolDefaultColor(symbol, svg, state.preferences);
   if (symbol?.markset?.role !== 'review') return svg;
   return recolorSvg(svg, state.preferences.reviewMarkColor || DEFAULT_REVIEW_MARK_COLOR);
 }

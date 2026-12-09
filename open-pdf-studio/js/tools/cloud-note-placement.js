@@ -5,8 +5,11 @@ import i18next from '../i18n/config.js';
 
 let pending = null;
 
+// Markset: the Cloud Callout tool attaches a note whatever the checkbox says.
+const attachesNote = (ctx) => ctx.state.preferences.cloudAttachNote || ctx.state.cloudCalloutMode === true;
+
 export function beginCloudNote(ctx, cloud) {
-  if (!ctx.state.preferences.cloudAttachNote || !cloud) return false;
+  if (!attachesNote(ctx) || !cloud) return false;
   pending = { documentId: getActiveDocument()?.id, page: cloud.page, cloudId: cloud.id };
   updateStatusMessage(i18next.t('drawing.calloutStep2', { ns: 'ribbon' }), 6000);
   return true;
@@ -21,7 +24,7 @@ export function cancelCloudNote() {
 function pendingCloud(ctx) {
   const doc = getActiveDocument();
   if (!pending) return null;
-  const cloud = doc?.id === pending.documentId && ctx.state.preferences.cloudAttachNote
+  const cloud = doc?.id === pending.documentId && attachesNote(ctx)
     && doc.annotations.find(a => a.id === pending.cloudId);
   if (!cloud) cancelCloudNote();
   return cloud;

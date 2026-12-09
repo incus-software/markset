@@ -105,6 +105,7 @@ export const RIBBON_COMMANDS = Object.freeze([
   {"id":"tool-highlight","tab":"comment","labelKey":"ribbon:comment.highlight"},
   {"id":"tool-highlight-text","tab":"comment","label":"Highlight Text"},
   {"id":"dr-cloud","tab":"comment","labelKey":"ribbon:comment.cloud"},
+  {"id":"tool-cloud-callout","tab":"comment","label":"Cloud Callout"},
   {"id":"dr-cloud-polyline","tab":"comment","labelKey":"ribbon:comment.cloudPolyline"},
   {"id":"tool-text","tab":"comment","label":"Text"},
   {"id":"tool-textbox","tab":"comment","labelKey":"ribbon:comment.textBox"},

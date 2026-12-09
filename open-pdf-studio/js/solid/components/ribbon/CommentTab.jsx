@@ -30,8 +30,11 @@ import { savePreferences } from '../../../core/preferences.js';
 import { isDynamicScalingEnabled, setDynamicScalingEnabled } from '../../../annotations/dynamic-scaling.js';
 import PrefSelect from '../preferences/PrefSelect.jsx';
 import { registerTextHighlighter, TEXT_HIGHLIGHTER_TOOL } from '../../../../markset/text-highlighter.js'; // Markset
+import { startCloudCallout, isCloudCalloutActive, CLOUD_CALLOUT_HINT } from '../../../../markset/cloud-callout.js'; // Markset
 
 registerTextHighlighter(); // Markset: the Text Highlighter
+// Markset: a cloud with a leader to a note box.
+const cloudCalloutIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5a2.5 2.5 0 0 1 1-4.8 3 3 0 0 1 5.3-1.6 2.6 2.6 0 0 1 4.4 1.7 2.3 2.3 0 0 1-.4 4.6H5a2 2 0 0 1-1.5-.9z"/><path d="M14 13.4l3.5 3.6"/><rect x="15.5" y="17" width="7" height="5" rx=".5"/></svg>`;
 // Markset: a highlighter pen over a line of text.
 const highlightTextIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="15.5" width="20" height="6" fill="#FFE600" stroke="none" opacity=".75"/><path stroke-width="1.5" stroke-linejoin="round" d="M14.5 3.5l4 4-7 7H7.5v-4z"/><path stroke-width="1.5" d="M7.5 14.5L5 17h4"/><line x1="3" y1="19.5" x2="21" y2="19.5" stroke-width="1.2"/></svg>`;
 import { toggleProofreading, PROOFREAD_TOOL } from '../../../tools/proofreading-mode.js';
@@ -96,12 +99,15 @@ export function CommentGroups() {
           {/* Markset: revision clouds with the other markups (they were in the
               Drawing tab's Annotate group); the ids stay, so shortcuts keep working. */}
           <RibbonButton id="dr-cloud" title={t('comment.cloud')} icon={cloudIcon} label={t('comment.cloud')}
-            disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'cloud'} onClick={() => setTool('cloud')} />
+            disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'cloud' && !isCloudCalloutActive()} onClick={() => setTool('cloud')} />
+          {/* Markset: a cloud with a callout note attached, for review comments (markset/cloud-callout.js). */}
+          <RibbonButton id="tool-cloud-callout" title={CLOUD_CALLOUT_HINT} icon={cloudCalloutIcon} label="Cloud Callout"
+            disabled={noPdf() || isPdfAReadOnly()} active={isCloudCalloutActive()} onClick={startCloudCallout} />
           <RibbonButton id="dr-cloud-polyline" title={t('comment.cloudPolyline')} icon={cloudPolylineIcon} label={t('comment.cloudPolyline')}
             disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === 'cloudPolyline'} onClick={() => setTool('cloudPolyline')} />
         </RibbonGroup>
 
-        <Show when={state.currentTool === 'cloud' || state.currentTool === 'cloudPolyline'}>
+        <Show when={(state.currentTool === 'cloud' && !isCloudCalloutActive()) || state.currentTool === 'cloudPolyline'}>
           <RibbonGroup label={t('comment.cloud')}>
             <label class="ribbon-checkbox-option">
               <input type="checkbox" checked={state.preferences.cloudAttachNote === true}
