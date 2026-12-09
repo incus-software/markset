@@ -21,6 +21,7 @@ export const TABBLADEN = [
   ['ViewTab.jsx', 'view'],
   ['DrawingTab.jsx', 'drawing'],
   ['CommentTab.jsx', 'comment'],
+  ['MeasureTab.jsx', 'measure'],
   ['OrganizeTab.jsx', 'organize'],
   ['ArrangeTab.jsx', 'arrange'],
   ['HelpTab.jsx', 'help'],
