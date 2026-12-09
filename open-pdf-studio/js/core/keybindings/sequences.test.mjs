@@ -75,7 +75,7 @@ test('Line has D, L by default; it is a normal, changeable shortcut', () => {
   const botsing = assignBinding(r.model, {}, 'view.fitPage', 'D L');
   assert.equal(botsing.conflict, 'tool.line');
   const weg = assignBinding(r.model, {}, 'view.fitPage', 'D L', { reassign: true });
-  assert.deepEqual(weg.overrides, { 'tool.line': ['3'], 'view.fitPage': ['Ctrl+2', 'D L'] });
+  assert.deepEqual(weg.overrides, { 'tool.line': ['3'], 'view.fitPage': ['Ctrl+0', 'D L'] });
   // A single D and the sequence D L do not conflict (D waits, see below).
   assert.equal(assignBinding(r.model, {}, 'view.fitPage', 'D').conflict, null);
 });

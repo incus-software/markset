@@ -13,7 +13,7 @@
 
 export const CATEGORY_ORDER = Object.freeze([
   'file', 'edit', 'view', 'search', 'tools', 'drafting', 'panels', 'review', 'help',
-  'ribbon:home', 'ribbon:view', 'ribbon:drawing', 'ribbon:comment', 'ribbon:organize', 'ribbon:arrange', 'ribbon:help',
+  'ribbon:home', 'ribbon:view', 'ribbon:drawing', 'ribbon:comment', 'ribbon:measure', 'ribbon:organize', 'ribbon:arrange', 'ribbon:help',
   'extensions',
 ]);
 
@@ -50,12 +50,13 @@ export const CORE_COMMANDS = Object.freeze([
   // View
   { id: 'view.zoomIn', category: 'view', labelKey: 'ribbon:home.zoomIn', label: 'Zoom In', defaults: ['Ctrl+='] },
   { id: 'view.zoomOut', category: 'view', labelKey: 'ribbon:home.zoomOut', label: 'Zoom Out', defaults: ['Ctrl+-'] },
-  { id: 'view.actualSize', category: 'view', labelKey: 'ribbon:home.actualSize', label: 'Actual Size', defaults: ['Ctrl+0'] },
-  { id: 'view.fitWidth', category: 'view', labelKey: 'ribbon:home.fitWidth', label: 'Fit Width', defaults: ['Ctrl+1'] },
+  // Markset: Ctrl+0 fits the sheet to the window, as in most PDF and drawing apps.
+  { id: 'view.actualSize', category: 'view', labelKey: 'ribbon:home.actualSize', label: 'Actual Size', defaults: ['Ctrl+1'] },
+  { id: 'view.fitWidth', category: 'view', labelKey: 'ribbon:home.fitWidth', label: 'Fit Width', defaults: ['Ctrl+2'] },
   // Vorige en volgende weergave (#1326).
   { id: 'view.previousView', category: 'view', labelKey: 'common:previousView', label: 'Previous View', defaults: ['Alt+ArrowLeft'] },
   { id: 'view.nextView', category: 'view', labelKey: 'common:nextView', label: 'Next View', defaults: ['Alt+ArrowRight'] },
-  { id: 'view.fitPage', category: 'view', labelKey: 'ribbon:home.fitPageLabel', label: 'Fit Page', defaults: ['Ctrl+2'] },
+  { id: 'view.fitPage', category: 'view', labelKey: 'ribbon:home.fitPageLabel', label: 'Fit Page', defaults: ['Ctrl+0'] },
   { id: 'view.thinLines', category: 'view', labelKey: 'ribbon:view.thinLines', label: 'Thin Lines', defaults: ['Ctrl+5'] },
   { id: 'view.fullscreen', category: 'view', labelKey: 'ribbon:view.fullscreen', label: 'Fullscreen', defaults: ['Ctrl+L', 'Alt+Enter'] },
   { id: 'view.rotatePageRight', category: 'view', labelKey: 'ribbon:home.rotateRight', label: 'Rotate Right', defaults: ['Ctrl+Shift+=', 'Ctrl+Shift+NumpadAdd'] },

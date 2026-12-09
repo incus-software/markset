@@ -45,7 +45,8 @@ test('the markup-style preset only names known commands and leaves no key with t
   assert.equal(r.ownerOf('F11'), 'view.fullscreen');
   assert.equal(r.ownerOf('Alt+L'), 'panels.annotationsList');
   assert.equal(r.ownerOf('Ctrl+2'), 'view.splitVertical');
-  assert.equal(r.ownerOf('Ctrl+9'), 'view.fitPage');
+  assert.equal(r.ownerOf('Ctrl+9'), 'view.fitWidth');
+  assert.equal(r.ownerOf('Ctrl+0'), 'view.fitPage');
 });
 
 test('every preset is a valid shortcuts file and survives Export and Import unchanged', () => {
@@ -71,7 +72,8 @@ test('Reset all after the preset restores the displaced defaults', () => {
   r.setOverrides({});
   assert.equal(r.ownerOf('H'), 'tool.hand');
   assert.equal(r.ownerOf('F11'), 'panels.annotationsList');
-  assert.equal(r.ownerOf('Ctrl+2'), 'view.fitPage');
+  assert.equal(r.ownerOf('Ctrl+0'), 'view.fitPage');
+  assert.equal(r.ownerOf('Ctrl+2'), 'view.fitWidth');
 });
 
 test('preset shortcuts dispatch normally but never steal typing or dialog keys', () => {

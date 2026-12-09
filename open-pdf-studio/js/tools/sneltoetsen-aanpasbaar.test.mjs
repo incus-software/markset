@@ -184,9 +184,10 @@ const OUDE_STANDAARDEN = [
   ['edit.clearPage', 'Ctrl+Shift+C', () => ctrl('C', 'KeyC', { shift: true }), ['confirm']],
   ['view.zoomIn', 'Ctrl+=', () => ctrl('=', 'Equal'), ['zoomIn']],
   ['view.zoomOut', 'Ctrl+-', () => ctrl('-', 'Minus'), ['zoomOut']],
-  ['view.actualSize', 'Ctrl+0', () => ctrl('0', 'Digit0'), ['actualSize']],
-  ['view.fitWidth', 'Ctrl+1', () => ctrl('1', 'Digit1'), ['fitWidth']],
-  ['view.fitPage', 'Ctrl+2', () => ctrl('2', 'Digit2'), ['fitPage']],
+  // Markset: Ctrl+0 fits the page (as in most PDF and drawing apps), Ctrl+1 is actual size, Ctrl+2 fits the width.
+  ['view.fitPage', 'Ctrl+0', () => ctrl('0', 'Digit0'), ['fitPage']],
+  ['view.actualSize', 'Ctrl+1', () => ctrl('1', 'Digit1'), ['actualSize']],
+  ['view.fitWidth', 'Ctrl+2', () => ctrl('2', 'Digit2'), ['fitWidth']],
   ['view.thinLines', 'Ctrl+5', () => ctrl('5', 'Digit5'), ['toggleThinLines']],
   ['view.fullscreen', 'Ctrl+L', () => ctrl('l', 'KeyL'), ['toggleFullscreen']],
   ['view.nextPage', 'PageDown', () => toets('PageDown', 'PageDown'), ['goToPage 2']],

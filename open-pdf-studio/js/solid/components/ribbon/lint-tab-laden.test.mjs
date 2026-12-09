@@ -24,13 +24,13 @@ test('een lui tabblad is pas na het laden geladen; niet-luie en onbekende tabbla
   assert.deepEqual(log, ['drawing'], 'één keer laden');
 });
 
-test("'measure' is de oude naam van 'comment'", async () => {
+test("Markset: 'measure' is its own tab, not the old name of 'comment'", async () => {
   const log = [];
-  const lader = maakTabLader({ comment: luiComponent(log, 'comment') });
-  assert.equal(lader.isGeladen('measure'), false);
+  const lader = maakTabLader({ comment: luiComponent(log, 'comment'), measure: luiComponent(log, 'measure') });
   await lader.laad('measure');
-  assert.equal(lader.isGeladen('comment'), true);
-  assert.deepEqual(log, ['comment']);
+  assert.equal(lader.isGeladen('measure'), true);
+  assert.equal(lader.isGeladen('comment'), false);
+  assert.deepEqual(log, ['measure']);
 });
 
 test('gelijktijdig laden deelt één belofte; een mislukte lading geeft false en mag opnieuw', async () => {

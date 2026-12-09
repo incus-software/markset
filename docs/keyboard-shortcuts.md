@@ -35,9 +35,9 @@ The defaults:
 | `N` | Sticky note tool |
 | `D` then `L` | Line tool (key sequence) |
 | `Ctrl+=` / `Ctrl+-` | Zoom in / zoom out |
-| `Ctrl+0` | Actual size (physical paper size once the display is calibrated in Preferences > Page Display) |
-| `Ctrl+1` | Fit width |
-| `Ctrl+2` | Fit page |
+| `Ctrl+0` | Fit page (the whole sheet in the window) |
+| `Ctrl+1` | Actual size (physical paper size once the display is calibrated in Preferences > Page Display) |
+| `Ctrl+2` | Fit width |
 | `F9` | Navigation panel on or off |
 | `F11` | Annotations list on or off |
 | `F12` | Properties panel on or off |
