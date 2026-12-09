@@ -17,7 +17,8 @@ use open_pdf_signatures::verifieer::{
 /// Lezen en sleutelafleiding (tot miljoenen iteraties) lopen via `spawn_blocking`,
 /// zodat de hoofdthread niet blokkeert.
 #[tauri::command]
-pub async fn pdf_certificate_info(pad: String, wachtwoord: String) -> Result<CertificaatInfo, InfoFout> {
+pub async fn pdf_certificate_info(app: tauri::AppHandle, pad: String, wachtwoord: String) -> Result<CertificaatInfo, InfoFout> {
+    crate::path_guard::check(&app, &pad).map_err(|detail| InfoFout::Onleesbaar { detail })?;
     let wachtwoord = zeroize::Zeroizing::new(wachtwoord);
     tauri::async_runtime::spawn_blocking(move || certificaat::info_uit_bestand(Path::new(&pad), &wachtwoord))
         .await
@@ -27,7 +28,8 @@ pub async fn pdf_certificate_info(pad: String, wachtwoord: String) -> Result<Cer
 /// Verifieert alle handtekeningen in `pad` (spec §4.1). Loopt op een aparte
 /// thread: het rootarchief laden en hashen houdt het openen niet op (spec §7.3).
 #[tauri::command]
-pub async fn pdf_signature_list(pad: String) -> Result<Vec<HandtekeningInfo>, LijstFout> {
+pub async fn pdf_signature_list(app: tauri::AppHandle, pad: String) -> Result<Vec<HandtekeningInfo>, LijstFout> {
+    crate::path_guard::check(&app, &pad).map_err(|detail| LijstFout::Onleesbaar { detail })?;
     tauri::async_runtime::spawn_blocking(move || verifieer_bestand(Path::new(&pad)))
         .await
         .map_err(io_fout)?
@@ -46,6 +48,7 @@ pub async fn pdf_signed_revision(
     bereik_einde: Option<u64>,
 ) -> Result<String, LijstFout> {
     use tauri_plugin_fs::FsExt;
+    crate::path_guard::check(&app, &pad).map_err(|detail| LijstFout::Onleesbaar { detail })?;
     let cachemap = crate::datamap::tauri_map(&app, crate::datamap::TauriMap::Cache).map_err(io_fout)?;
     let doel = tauri::async_runtime::spawn_blocking(move || {
         schrijf_ondertekende_versie(&map_ondertekende_versies(&cachemap), &pad, nummer, bereik_einde)
@@ -102,6 +105,9 @@ pub async fn pdf_sign(
 ) -> Result<String, OndertekenFout> {
     use tauri_plugin_fs::FsExt;
     crate::path_guard::check(&app, &doel).map_err(|detail| OndertekenFout::Schrijven { detail })?;
+    for gelezen in [&bron, &p12] {
+        crate::path_guard::check(&app, gelezen).map_err(|detail| OndertekenFout::Onleesbaar { detail })?;
+    }
     let wachtwoord = zeroize::Zeroizing::new(wachtwoord);
     let doel_pad = std::path::PathBuf::from(&doel);
     let pad = doel_pad.clone();

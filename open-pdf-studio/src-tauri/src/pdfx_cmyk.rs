@@ -35,7 +35,8 @@ pub async fn pdfx_list_cmyk_profiles() -> Result<Vec<ProfileInfo>, String> {
 /// Controleert een zelf gekozen bestand. Fout: `notIcc`, `notCmyk`,
 /// `notPrinter` of `unreadable`.
 #[tauri::command]
-pub async fn pdfx_inspect_profile(path: String) -> Result<ProfileInfo, String> {
+pub async fn pdfx_inspect_profile(app: tauri::AppHandle, path: String) -> Result<ProfileInfo, String> {
+    crate::path_guard::check(&app, &path)?;
     tauri::async_runtime::spawn_blocking(move || inspect_file(Path::new(&path)).map_err(|e| e.code().to_string()))
         .await
         .map_err(|e| format!("profile check failed: {e}"))?

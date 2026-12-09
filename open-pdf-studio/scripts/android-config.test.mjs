@@ -43,17 +43,17 @@ test('de mobiele rechten gelden voor het hoofdvenster', () => {
 test('elk recht van het bureaublad bestaat ook mobiel, tenzij het daar niet past', () => {
   const bureaublad = json('src-tauri/capabilities/default.json').permissions;
   const mobiel = new Set(json('src-tauri/capabilities/mobile.json').permissions);
-  // Markset: the desktop fs capability is narrowed to single commands, a
-  // scope and Windows deny rules (security review 7 Dec 2026); mobile.json
-  // keeps fs:read-all / fs:write-all, which include those commands.
-  const fsGedekt = (recht) => typeof recht === 'string' && recht.startsWith('fs:allow-')
-    && mobiel.has('fs:read-all') && mobiel.has('fs:write-all');
+  // Markset: the fs capability is narrowed to single commands and a scope on
+  // desktop and mobile alike (security reviews 7 and 8 Dec 2026), so the
+  // desktop's fs:allow-* commands are listed in mobile.json one by one.
+  // The Windows web view deny rule does not apply on mobile.
   for (const recht of bureaublad) {
-    if (typeof recht !== 'string' || recht === 'fs:deny-webview-data-windows' || fsGedekt(recht)) continue;
+    if (typeof recht !== 'string' || recht === 'fs:deny-webview-data-windows') continue;
     if (ALLEEN_BUREAUBLAD.has(recht)) continue;
     assert.ok(mobiel.has(recht), `${recht} ontbreekt in mobile.json`);
   }
-  for (const recht of ['core:default', 'fs:read-all', 'dialog:allow-open', 'os:default', 'deep-link:default']) {
+  assert.ok(!mobiel.has('fs:read-all') && !mobiel.has('fs:write-all'), 'no blanket fs access on mobile');
+  for (const recht of ['core:default', 'fs:allow-read-file', 'dialog:allow-open', 'os:default', 'deep-link:default']) {
     assert.ok(mobiel.has(recht), recht);
   }
 });

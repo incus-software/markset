@@ -99,7 +99,8 @@ pub fn batch_ocr_allow_output(app: tauri::AppHandle, dir: String) -> Result<bool
 /// Per page the number of non-whitespace characters in the text layer.
 /// Always reads the file from disk again (a new run, or a changed file).
 #[tauri::command]
-pub async fn batch_ocr_inspect(state: tauri::State<'_, BatchOcrDoc>, path: String) -> Result<Vec<u32>, String> {
+pub async fn batch_ocr_inspect(app: tauri::AppHandle, state: tauri::State<'_, BatchOcrDoc>, path: String) -> Result<Vec<u32>, String> {
+    crate::path_guard::check(&app, &path)?;
     let doc = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         doc.release();

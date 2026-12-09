@@ -167,6 +167,10 @@ mod tests {
         assert!(e.contains(&"$HOME/.ssh".to_string()), "{e:?}");
         assert!(e.contains(&"$LOCALDATA/OpenPDFStudio/plugins".to_string()));
         assert!(e.contains(&"$APPLOCALDATA/EBWebView".to_string()));
+        // Linux: WebKitGTK keeps localStorage, IndexedDB and cookies in $APPLOCALDATA itself.
+        for linux in ["$APPLOCALDATA/localstorage", "$APPLOCALDATA/databases", "$APPLOCALDATA/storage", "$APPLOCALDATA/cookies"] {
+            assert!(e.contains(&linux.to_string()), "{linux}");
+        }
         assert!(e.iter().all(|x| x.starts_with('$') && !x.ends_with("/**")), "{e:?}");
     }
 
