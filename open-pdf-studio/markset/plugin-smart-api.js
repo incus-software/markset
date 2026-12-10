@@ -4,7 +4,7 @@
 //       A parametric template drawn by the core: { id, name, nameEn?, params:
 //       [{key, label, type, default}], render(params, box) -> commands,
 //       defaultSize?, editableLabels?, markset?: { contentSize, colors,
-//       toggleAt, editHitAt, propertiesPanel } } (see smart/hooks.js). Saved
+//       toggleAt, editHitAt, hitAt, propertiesPanel } } (see smart/hooks.js). Saved
 //       symbols keep a frozen copy, so copies of Markset without the plugin
 //       still show them.
 //   api.registerSymbolCategory(descriptor) -> { update(partial), remove() }

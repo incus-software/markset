@@ -14,6 +14,11 @@
 //       the double-click right after it toggle once.
 //   editHitAt(params, box, x, y) -> boolean
 //       True when a click there edits in place instead of starting a move.
+//   hitAt(params, box, x, y) -> boolean
+//       Where a click selects the symbol (unrotated, page units). Without it
+//       the whole box does; a sheet-sized symbol (a title block) gives only
+//       the part it wants picked, so markups and empty paper inside its box
+//       stay clickable.
 //   propertiesPanel(el, {params, setParam}) -> cleanup | undefined
 //       Renders the symbol's own Properties section into `el` (plain DOM)
 //       instead of one field per param. `params()` reads the live params,
@@ -74,6 +79,13 @@ export function editHitAt(t, params, box, x, y) {
   const f = fn(t, 'editHitAt');
   if (!f) return false;
   try { return !!f(params || {}, box, x, y); } catch { return false; }
+}
+
+/** True when a click at (x, y) inside the symbol's box selects it (no hitAt: always). */
+export function hitAt(t, params, box, x, y) {
+  const f = fn(t, 'hitAt');
+  if (!f) return true;
+  try { return !!f(params || {}, box, x, y); } catch { return true; }
 }
 
 /** The template's own Properties renderer, or null. */

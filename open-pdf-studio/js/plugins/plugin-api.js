@@ -335,6 +335,7 @@ export function createPluginApi(pluginId) {
       pageAnalysis: true,
       pluginDocumentEvents: true,
       smartSymbols: true, // Markset: registerParametricTemplate, registerSymbolCategory
+      smartHitAt: true, // Markset: a template's markset.hitAt limits where a click picks it
       filePaths: true, // Markset: pickFilePath, readFileAt, writeFileAt
       multiFilePick: true, // Markset: pickFilePaths, pickFolderPath
       reviewTools: true, // Markset: showAnnotation, getSelectedAnnotations, setToolStyle, openDocument
