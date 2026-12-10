@@ -6,6 +6,7 @@ import { applyOcrShift } from '../pdf/shift-page-geometry.js';
 import { toonOrigineelInTekstlaag, toonBewerkingInTekstlaag } from '../text/tekstlaag-bewerking.js';
 import { voegWijzigingenSamen } from './undo-samenvoegen.js';
 import { hostingBijCommando } from '../plattegrond/hosting-haak.js';
+import { applyChecker } from '../../markset/checker-colors.js'; // Markset
 const MAX_UNDO_STACK = 100;
 let undoTransactionDepth = 0;
 let undoTransactionCommands = null;
@@ -886,6 +887,11 @@ export function setAddAnnotationHook(fn) {
 export function recordAdd(annotation, options) {
   if (_addAnnotationHook && annotation && !options?.copy) {
     try { _addAnnotationHook(annotation); } catch (e) { console.warn('Add-annotation hook failed:', e); }
+  }
+  // Markset: checker colors (markset/checker-colors.js): a markup the user
+  // drew takes the chosen checker's color, after any Tool Set styling.
+  if (annotation && !options?.copy && !options?.fromPlugin) {
+    try { applyChecker(annotation, state.preferences); } catch (e) { console.warn('Checker color failed:', e); }
   }
   execute({
     type: 'addAnnotation',

@@ -89,7 +89,7 @@ export function applyAnnotationBatch(doc, operations, host) {
     for (const operation of planned) {
       if (operation.op === 'create') {
         doc.annotations.push(operation.annotation);
-        host.recordAdd(operation.annotation);
+        host.recordAdd(operation.annotation, { fromPlugin: true }); // Markset: no checker color (markset/checker-colors.js)
       } else if (operation.op === 'update') {
         const annotation = doc.annotations.find(item => item.id === operation.id);
         const before = snapshot(annotation);

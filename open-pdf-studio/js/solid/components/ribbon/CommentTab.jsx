@@ -1,4 +1,4 @@
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Show, For } from 'solid-js';
 import RibbonGroup from './RibbonGroup.jsx';
 import AdaptiveGroups from './AdaptiveGroups.jsx';
 import RibbonButton from './RibbonButton.jsx';
@@ -31,6 +31,8 @@ import { isDynamicScalingEnabled, setDynamicScalingEnabled } from '../../../anno
 import PrefSelect from '../preferences/PrefSelect.jsx';
 import { registerTextHighlighter, TEXT_HIGHLIGHTER_TOOL } from '../../../../markset/text-highlighter.js'; // Markset
 import { startCloudCallout, isCloudCalloutActive, CLOUD_CALLOUT_HINT } from '../../../../markset/cloud-callout.js'; // Markset
+import { CHECKERS, activeChecker } from '../../../../markset/checker-colors.js'; // Markset
+import '../../../../markset/checker-colors.css'; // Markset
 
 registerTextHighlighter(); // Markset: the Text Highlighter
 // Markset: a cloud with a leader to a note box.
@@ -209,6 +211,25 @@ export function CommentGroups() {
                   if (!Number.isFinite(dikte) || dikte <= 0) return;
                   zetOpmaak({ lineWidth: dikte }, ann => { zetRanddikte(ann, dikte); });
                 }} />
+            </div>
+          </RibbonButtonStack>
+        </RibbonGroup>
+
+        {/* Markset: checker colors (markset/checker-colors.js): new markups take the checker's color. */}
+        <RibbonGroup label="Checker">
+          <RibbonButtonStack>
+            <div class="ribbon-input-row">
+              <select class="ribbon-form-select" id="checker-role"
+                title="Check as: every markup you draw takes this checker's color, so each round of review stands out. Off keeps each tool's own color."
+                value={state.preferences.checkerRole || 'off'}
+                onChange={(e) => { state.preferences.checkerRole = e.currentTarget.value; savePreferences(); }}>
+                <For each={CHECKERS}>{(c) => <option value={c.id}>{c.label}</option>}</For>
+              </select>
+            </div>
+            <div class="ribbon-input-row checker-swatch-row">
+              <Show when={activeChecker(state.preferences)} fallback={<span class="checker-swatch-note">Tool colors</span>}>
+                {(c) => <span class="checker-swatch-note"><i class="checker-swatch" style={{ background: c().color }} />{c().label}</span>}
+              </Show>
             </div>
           </RibbonButtonStack>
         </RibbonGroup>
