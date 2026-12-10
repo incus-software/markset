@@ -21,6 +21,8 @@ import { getEffectiveScale } from '../tools/effective-scale.js';
 import { raakMarge, wolkUitstulping, schermPxNaarPt } from './minimummaat.js';
 import { puntInVlak } from './vlak-ringen.js';
 import { raakbaarBijKlik } from '../plattegrond/ruimte-koppeling.js';
+import { getTemplate } from '../symbols/registry.js';
+import { hitAt as smartHitAt } from '../../markset/smart/hooks.js';
 import { caretHit } from './corrections/geometry.js';
 import { raaktLink } from './link/link-model.js';
 import { isBewerkbareVeelhoek, veelhoekPuntenOpScherm, veelhoekKrommenOpScherm } from './veelhoek-punten.js';
@@ -542,7 +544,12 @@ function raakInLijst(annotations, x, y, pageNum) {
         // Images/stamps/signatures/parametric symbols: selectable ANYWHERE inside the bounding box
         const imgCenter = { x: ann.x + ann.width / 2, y: ann.y + ann.height / 2 };
         const imgLocal = transformPointByInverseRotation(x, y, imgCenter.x, imgCenter.y, ann.rotation);
-        if (_binnenVak(imgLocal.x, imgLocal.y, ann, scale)) return ann;
+        if (_binnenVak(imgLocal.x, imgLocal.y, ann, scale)) {
+          // Markset: a smart symbol may limit where a click picks it (hooks.js hitAt).
+          if (ann.type === 'parametricSymbol' && !smartHitAt(getTemplate(ann.symbolId), ann.params,
+            { x: ann.x, y: ann.y, width: ann.width, height: ann.height }, imgLocal.x, imgLocal.y)) break;
+          return ann;
+        }
         break;
       }
       case 'viewport':

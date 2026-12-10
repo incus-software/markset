@@ -7,7 +7,7 @@ import {
   smartTemplateFor, writeVectorParametricAppearance,
 } from './index.js';
 import { freezeCmds, thawCmds, parseFrozen, frozenTemplate, ASSET_PREFIX } from './assets.js';
-import { toggleAt, editHitAt, fitToContent, propertiesPanel } from './hooks.js';
+import { toggleAt, editHitAt, hitAt, fitToContent, propertiesPanel } from './hooks.js';
 import { registerSymbolCategory, pluginCategories } from './plugin-categories.js';
 import { createSmartSymbolApi } from '../plugin-smart-api.js';
 import { findImageAnnotationSources } from '../../js/pdf/loader/annotation-image-sources.mjs';
@@ -201,4 +201,15 @@ test('screened fills and fill-only shapes reach the SVG and the PDF appearance; 
   assert.match(svg, /<path[^>]*fill="#000"[^>]*stroke="none"/);
   const ap = svgToPdfAppearance(svg, 100, 100);
   assert.ok(ap.gstates.some((g) => g.ca === 0.12), 'the screen becomes a transparency state');
+});
+
+test('hitAt: a template can limit where a click picks it; without the hook the whole box does', () => {
+  const box = { x: 0, y: 0, width: 2592, height: 1728 };
+  const sheet = { ...CARD, id: 'test-plugin-sheet', markset: { hitAt: (p, b, x) => x > b.x + b.width - 300 } };
+  assert.equal(hitAt(sheet, {}, box, 2400, 900), true);
+  assert.equal(hitAt(sheet, {}, box, 500, 900), false);
+  assert.equal(hitAt(CARD, {}, box, 500, 900), true);
+  assert.equal(hitAt(null, {}, box, 500, 900), true);
+  const broken = { ...CARD, markset: { hitAt: () => { throw new Error('x'); } } };
+  assert.equal(hitAt(broken, {}, box, 500, 900), true); // a failing hook never makes a symbol unpickable
 });
