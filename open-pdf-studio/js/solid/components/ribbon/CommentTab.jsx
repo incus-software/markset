@@ -35,6 +35,8 @@ import { startCloudCallout, isCloudCalloutActive, CLOUD_CALLOUT_HINT } from '../
 registerTextHighlighter(); // Markset: the Text Highlighter
 // Markset: a cloud with a leader to a note box.
 const cloudCalloutIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5a2.5 2.5 0 0 1 1-4.8 3 3 0 0 1 5.3-1.6 2.6 2.6 0 0 1 4.4 1.7 2.3 2.3 0 0 1-.4 4.6H5a2 2 0 0 1-1.5-.9z"/><path d="M14 13.4l3.5 3.6"/><rect x="15.5" y="17" width="7" height="5" rx=".5"/></svg>`;
+// Markset: two section bubbles joined both ways, for Auto Link.
+const autoLinkIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="16" r="4"/><path d="M2 16h8"/><circle cx="18" cy="8" r="4"/><path d="M14 8h8"/><path d="M8 10.5c0-3 2.5-5 5-5.2"/><path d="M11.5 3.8l1.6 1.5-1.5 1.6"/><path d="M16 13.5c0 3-2.5 5-5 5.2"/><path d="M12.5 20.2l-1.6-1.5 1.5-1.6"/></svg>`;
 // Markset: a highlighter pen over a line of text.
 const highlightTextIcon = `<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="2" y="15.5" width="20" height="6" fill="#FFE600" stroke="none" opacity=".75"/><path stroke-width="1.5" stroke-linejoin="round" d="M14.5 3.5l4 4-7 7H7.5v-4z"/><path stroke-width="1.5" d="M7.5 14.5L5 17h4"/><line x1="3" y1="19.5" x2="21" y2="19.5" stroke-width="1.2"/></svg>`;
 import { toggleProofreading, PROOFREAD_TOOL } from '../../../tools/proofreading-mode.js';
@@ -135,6 +137,10 @@ export function CommentGroups() {
           {/* Hyperlink (#953): uit de tekstselectie, anders een vak slepen. */}
           <RibbonButton id="tool-link" title={t('comment.linkTitle')} icon={linkIcon} label={t('comment.link')}
             disabled={noPdf() || isPdfAReadOnly()} active={state.currentTool === LINK_TOOL} onClick={() => startLink()} />
+          {/* Markset: links every section and detail bubble of a drawing set to its partner (markset/auto-link). */}
+          <RibbonButton id="btn-auto-link" title="Auto Link: link every section and detail bubble in this set to the sheet and view it points to, both ways (5 over A-501, or 5/A-501). Bubbles that already have a link are left alone."
+            icon={autoLinkIcon} label="Auto Link" disabled={noPdf() || isPdfAReadOnly()}
+            onClick={async () => { const { runAutoLink } = await import('../../../../markset/auto-link/run.js'); await runAutoLink(); }} />
         </RibbonGroup>
 
         <RibbonGroup label={t('proofread.group')}>

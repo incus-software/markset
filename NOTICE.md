@@ -18,3 +18,7 @@ by the OpenAEC Foundation and its contributors.
   [open-pdf-studio/markset/library/](open-pdf-studio/markset/library/) is
   licensed under the MIT License (see its LICENSE file), so it can be used
   freely in drawings and documents.
+- Auto Link's matcher ([open-pdf-studio/markset/auto-link/](open-pdf-studio/markset/auto-link/))
+  is adapted from Seed43 (https://github.com/Seed-43/PDF43), Copyright Seed-43,
+  licensed under the Apache License 2.0 (http://www.apache.org/licenses/LICENSE-2.0;
+  a copy is in that folder's LICENSE file).
