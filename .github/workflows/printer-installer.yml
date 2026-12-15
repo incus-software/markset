@@ -22,7 +22,7 @@ concurrency:
 
 env:
   # The last release that installed the printer with a script.
-  OLD_TAG: v2026.51.1
+  OLD_TAG: v2026.48.21  # Markset: the last Markset release with the PowerShell printer scripts
 
 jobs:
   # Quick: the printer program alone, next to the script it replaces.
