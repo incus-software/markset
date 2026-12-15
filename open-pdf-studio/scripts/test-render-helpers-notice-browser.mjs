@@ -25,7 +25,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/`, { timeout: 120000 });
   await page.waitForSelector('[data-tab="view"]', { timeout: 120000 });
 
-  const MAP = 'C:\\Program Files\\Open PDF Studio';
+  const MAP = 'C:\\Program Files\\Markset';
   const geopend = [];
   // The same wiring as the app, with a stubbed answer from Rust.
   const run = (status, vooraf = 1) => page.evaluate(async ({ status, MAP, vooraf }) => {
@@ -60,7 +60,7 @@ try {
   assert.match(tekst, /virus scanner/i);
   assert.match(tekst, /quarantine/i);
   assert.match(tekst, /exception/i);
-  assert.match(tekst, /install Open PDF Studio again/i);
+  assert.match(tekst, /install Markset again/i);
   assert.match(await page.locator('#render-helpers-effect').innerText(), /stay blank/i);
   assert.ok(await page.locator('#render-helpers-explain').isVisible(), 'explanation button');
   assert.ok(await page.locator('#render-helpers-close').isVisible(), 'close button');
