@@ -73,9 +73,11 @@ Check 'the old script made the printer' ([bool](Printer))
 $oldForms = Form-Names; $oldAdded = Added-Forms; $oldPaper = Default-Paper; $oldPort = (Printer).PortName
 $assoc = (Get-ItemProperty 'HKLM:\Software\Classes\.pdf' -ErrorAction SilentlyContinue).'(default)'
 $version = (Get-Item $exe).VersionInfo.ProductVersion
+# Markset: a sync keeps the version number, so also compare the file itself.
+$hash = (Get-FileHash $exe).Hash
 # What the updater of the app does: passive, with a progress window.
 Check 'update runs' ((Run $new @('/P', '/UPDATE')) -eq 0)
-Check 'the program is replaced' ((Get-Item $exe).VersionInfo.ProductVersion -ne $version) $version
+Check 'the program is replaced' (((Get-Item $exe).VersionInfo.ProductVersion -ne $version) -or ((Get-FileHash $exe).Hash -ne $hash)) $version
 Check 'the printer is still there' ([bool](Printer))
 Check 'on the same port' ((Printer).PortName -eq $oldPort) (Printer).PortName
 Check 'with the same driver' ((Printer).DriverName -eq $driver) (Printer).DriverName
