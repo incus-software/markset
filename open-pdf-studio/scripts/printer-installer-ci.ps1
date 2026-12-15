@@ -4,7 +4,7 @@ param([string]$PrinterExe = '')  # the bare printer program: compare with the ol
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Only for a disposable GitHub Actions runner: this adds and removes printers.' }
 $ErrorActionPreference = 'Stop'
 $name = 'Open PDF Printer'; $driver = 'Microsoft Print To PDF'
-$dir = "$env:ProgramFiles\Open PDF Studio"; $exe = "$dir\open-pdf-studio.exe"
+$dir = "$env:ProgramFiles\Markset"; $exe = "$dir\open-pdf-studio.exe"
 $script:failed = 0
 function Check([string]$what, [bool]$ok, $detail = '') {
   if ($ok) { "PASS  $what" } else { $script:failed++; "FAIL  $what  [$detail]" }
