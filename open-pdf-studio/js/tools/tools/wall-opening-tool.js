@@ -90,7 +90,10 @@ function _ribbonNames() {
 
 function _text(code, values = {}) {
   const [key, fallback] = MESSAGES[code] || MESSAGES.wall;
-  return i18next.t(key, { ns: 'ribbon', defaultValue: fallback, ..._ribbonNames(), ...values });
+  const names = _ribbonNames();
+  // Markset: Calibrate is on the Measure tab, not the Drawing tab.
+  if (code === 'scale' || code === 'outsideNoScale') names.tab = i18next.t('tabs.measure', { ns: 'ribbon', defaultValue: 'Measure' });
+  return i18next.t(key, { ns: 'ribbon', defaultValue: fallback, ...names, ...values });
 }
 
 /** A hint in the status bar; the note at the pointer keeps the next step. */

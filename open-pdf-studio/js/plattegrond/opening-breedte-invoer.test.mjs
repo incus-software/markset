@@ -164,7 +164,10 @@ test('the messages say what to do: an existing wall, the Wall tool, the scale', 
   assert.equal(JSON.parse(bron('../i18n/locales/en/properties.json')).quantities.type.wall, 'Wall');
   const tab = bron('../solid/components/ribbon/DrawingTab.jsx');
   assert.match(tab, /id="dr-wall" title=\{tProperties\('quantities\.type\.wall'\)\}/, 'the Wall tool is on the Drawing tab');
-  assert.match(tab, /id="btn-calibrate-scale"[\s\S]{0,200}label=\{t\('comment\.calibrate'\)/, 'and so is Calibrate');
+  // Markset: Calibrate is on the Measure tab (MeasureTab.jsx), and the scale
+  // messages name that tab (wall-opening-tool.js).
+  assert.match(bron('../solid/components/ribbon/MeasureTab.jsx'), /id="btn-markset-calibrate"[\s\S]{0,200}label="Calibrate"/, 'Calibrate is on the Measure tab');
+  assert.match(bron('../tools/tools/wall-opening-tool.js'), /tabs\.measure/, 'the scale messages name the Measure tab');
 });
 
 test('the messages fit the status bar: short, and the point comes first', () => {
