@@ -39,6 +39,142 @@ pub fn slaat_single_instance_over(args: &[String], opds_detached: Option<&str>) 
     is_nieuwe_instantie(args) || opds_detached == Some("1")
 }
 
+/// Pure regel: wachten tot de hoofdinstantie bestanden kan ontvangen.
+///
+/// De single-instance-plugin maakt in de hoofdinstantie eerst een mutex en
+/// daarna een verborgen venster dat de bestanden van een volgende start
+/// ontvangt. Een start die de mutex al ziet maar het venster nog niet vindt,
+/// gaat als eigen app verder. Dat gebeurt als de Verkenner meerdere bestanden
+/// tegelijk opent: de processen starten even snel op en controleren op
+/// hetzelfde moment. Wacht daarom zolang de mutex er is tot het venster er
+/// ook is, met een grens. Geeft `true` als er een venster is om naar door te
+/// sturen; `false` als er geen hoofdinstantie is of het venster uitbleef.
+pub fn wacht_op_ontvanger(
+    mut mutex_bestaat: impl FnMut() -> bool,
+    mut venster_gevonden: impl FnMut() -> bool,
+    mut wacht: impl FnMut(),
+    pogingen: u32,
+) -> bool {
+    if !mutex_bestaat() {
+        return false;
+    }
+    for _ in 0..pogingen {
+        if venster_gevonden() {
+            return true;
+        }
+        wacht();
+    }
+    venster_gevonden()
+}
+
+/// Windows: wacht vóór het opbouwen van de app tot een draaiende hoofdinstantie
+/// haar ontvangstvenster heeft (zie `wacht_op_ontvanger`). De namen volgen de
+/// plugin (tauri-plugin-single-instance, zonder de semver-optie):
+/// `<identifier>-sim` (mutex), `-sic` (vensterklasse) en `-siw` (venstertitel).
+#[cfg(target_os = "windows")]
+pub fn wacht_op_hoofdinstantie(identifier: &str) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::OpenMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::FindWindowW;
+    // SYNCHRONIZE: genoeg om te zien of de mutex bestaat.
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    let breed = |s: String| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let mutex = breed(format!("{identifier}-sim"));
+    let klasse = breed(format!("{identifier}-sic"));
+    let titel = breed(format!("{identifier}-siw"));
+    let begin = std::time::Instant::now();
+    let gevonden = wacht_op_ontvanger(
+        || unsafe {
+            let h = OpenMutexW(SYNCHRONIZE, 0, mutex.as_ptr());
+            if h.is_null() {
+                false
+            } else {
+                CloseHandle(h);
+                true
+            }
+        },
+        || unsafe { !FindWindowW(klasse.as_ptr(), titel.as_ptr()).is_null() },
+        || std::thread::sleep(std::time::Duration::from_millis(50)),
+        // 10 s: een hoofdinstantie die zelf nog opstart, heeft haar venster
+        // binnen een fractie daarvan.
+        200,
+    );
+    let ms = begin.elapsed().as_millis();
+    if gevonden && ms >= 50 {
+        eprintln!("[startup] waited {ms} ms for the running instance to accept files");
+    }
+}
+
+/// Pure regel: heeft dit proces het startslot gekregen? `WAIT_OBJECT_0` (vrij)
+/// of `WAIT_ABANDONED` (de vorige houder is gestopt zonder het los te laten:
+/// een start die haar bestanden heeft doorgegeven en daarna stopt). Bij een
+/// time-out of een fout niet; de start gaat dan zonder slot verder.
+pub fn startslot_verkregen(wacht_resultaat: u32) -> bool {
+    const WAIT_OBJECT_0: u32 = 0;
+    const WAIT_ABANDONED: u32 = 0x80;
+    wacht_resultaat == WAIT_OBJECT_0 || wacht_resultaat == WAIT_ABANDONED
+}
+
+#[cfg(target_os = "windows")]
+static STARTSLOT: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+/// Windows: laat gelijktijdige starts een voor een door het begin van het
+/// opstarten gaan.
+///
+/// `wacht_op_hoofdinstantie` helpt alleen een start die de mutex van de
+/// hoofdinstantie al ziet. Opent de Verkenner vier bestanden tegelijk, dan
+/// kijken alle vier de processen op hetzelfde moment, ziet geen van hen een
+/// mutex, en maken ze daarna elk de plugin aan. De eerste wordt
+/// hoofdinstantie; de andere drie zien dan wel de mutex maar nog niet het
+/// ontvangstvenster, en de plugin laat ze als eigen app doorlopen. Vier apps
+/// die tegelijk een WebView op dezelfde gegevensmap opbouwen, blijven zonder
+/// venster hangen, en de hangende hoofdinstantie slokt daarna elk volgend
+/// bestand op.
+///
+/// Daarom een eigen mutex om het stuk van "kijken of er een hoofdinstantie
+/// is" tot "het ontvangstvenster en het hoofdvenster bestaan". Wie het slot
+/// heeft, is ofwel de hoofdinstantie (en laat het los zodra haar venster er
+/// is, zie `geef_startslot_vrij`), ofwel een volgende start die haar
+/// bestanden doorgeeft en stopt (het slot komt dan vanzelf vrij). Na dertig
+/// seconden wachten gaat een start zonder slot verder, zoals voorheen.
+///
+/// Nemen en loslaten gebeuren op dezelfde thread (de hoofdthread): een mutex
+/// hoort bij de thread die hem nam.
+#[cfg(target_os = "windows")]
+pub fn neem_startslot(identifier: &str) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+    let naam: Vec<u16> = format!("{identifier}-start").encode_utf16().chain(std::iter::once(0)).collect();
+    let begin = std::time::Instant::now();
+    unsafe {
+        let h = CreateMutexW(std::ptr::null(), 0, naam.as_ptr());
+        if h.is_null() {
+            return;
+        }
+        if startslot_verkregen(WaitForSingleObject(h, 30_000)) {
+            STARTSLOT.store(h as isize, std::sync::atomic::Ordering::SeqCst);
+        } else {
+            CloseHandle(h);
+            eprintln!("[startup] no start slot after {} ms; starting without it", begin.elapsed().as_millis());
+        }
+    }
+}
+
+/// Windows: laat het startslot los. Roep aan zodra het hoofdvenster bestaat.
+/// Doet niets als dit proces het slot niet heeft.
+#[cfg(target_os = "windows")]
+pub fn geef_startslot_vrij() {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::ReleaseMutex;
+    let h = STARTSLOT.swap(0, std::sync::atomic::Ordering::SeqCst);
+    if h != 0 {
+        unsafe {
+            ReleaseMutex(h as _);
+            CloseHandle(h as _);
+        }
+    }
+}
+
 /// De argumenten voor een tweede instantie die `pdf` opent.
 pub fn nieuwe_instantie_args(pdf: &str) -> Vec<String> {
     vec![NIEUWE_INSTANTIE_VLAG.to_string(), pdf.to_string()]
@@ -187,6 +323,14 @@ fn drop_target_at(mut pt: windows_sys::Win32::Foundation::POINT) -> Option<TabDr
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn startslot_is_verkregen_als_het_vrij_was_of_is_achtergelaten() {
+        assert!(startslot_verkregen(0)); // WAIT_OBJECT_0
+        assert!(startslot_verkregen(0x80)); // WAIT_ABANDONED
+        assert!(!startslot_verkregen(0x102)); // WAIT_TIMEOUT
+        assert!(!startslot_verkregen(0xFFFF_FFFF)); // WAIT_FAILED
+    }
+
 
     fn args(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
@@ -198,6 +342,27 @@ mod tests {
         assert!(!is_nieuwe_instantie(&args(&["app.exe", "C:\\a.pdf"])));
         // Het programmapad zelf telt niet mee.
         assert!(!is_nieuwe_instantie(&args(&["--new-instance"])));
+    }
+
+    #[test]
+    fn wacht_alleen_als_de_hoofdinstantie_nog_geen_ontvanger_heeft() {
+        // Geen hoofdinstantie: meteen verder, niet wachten.
+        let mut gewacht = 0;
+        assert!(!wacht_op_ontvanger(|| false, || false, || gewacht += 1, 10));
+        assert_eq!(gewacht, 0);
+        // Ontvanger er al: meteen doorsturen.
+        let mut gewacht = 0;
+        assert!(wacht_op_ontvanger(|| true, || true, || gewacht += 1, 10));
+        assert_eq!(gewacht, 0);
+        // Ontvanger verschijnt na drie keer wachten.
+        let mut keer = 0;
+        let mut gewacht = 0;
+        assert!(wacht_op_ontvanger(|| true, || { keer += 1; keer > 3 }, || gewacht += 1, 10));
+        assert_eq!(gewacht, 3);
+        // Ontvanger blijft uit: na de grens verder als eigen app.
+        let mut gewacht = 0;
+        assert!(!wacht_op_ontvanger(|| true, || false, || gewacht += 1, 10));
+        assert_eq!(gewacht, 10);
     }
 
     #[test]

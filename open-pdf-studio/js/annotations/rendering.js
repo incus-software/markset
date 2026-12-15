@@ -23,7 +23,8 @@ import { drawArrowheadOnCanvas, applyBorderStyle, drawDimensionLineEnding } from
 import { catmullRomSpline } from '../tools/tools/spline-tool.js';
 import { catmullRomToBezier, splineArrowEndTangent } from './spline-arrow-geometry.js';
 import { calloutLeiderKoppen } from './callout-koppen.js';
-import { koppenVan } from '../pdf/lijnkoppen.js';
+import { koppenVan, leiderKoppen } from '../pdf/lijnkoppen.js';
+import { tekenLeider } from './rendering/leider-tekenen.js';
 import { drawDimension, drawMeasureAreaShape, drawCentroidLabel, drawMeasurePerimeterShape, drawVlakZijdematen } from './rendering/measurements.js';
 import { vlakZijdeTeksten } from './measurement.js';
 import { vormVan, bouwVakPad } from './rendering/textbox-vorm.js';
@@ -323,37 +324,17 @@ function thinLw(width) {
 }
 
 // Draw a single leader on a textbox: anchor (auto-picked) -> knee -> tip,
-// with arrow or circle endpoint.
+// with the line endings of its box (#1349): End on the tip, Start where the
+// line leaves the box, both at headSize (leiderKoppen; the saver draws the
+// same). Without endings of its own that is a filled closed head of 7.
 function drawTextboxLeader(ctx, annotation, leader, strokeColor, lineWidth) {
-  const tipX = leader.tipX;
-  const tipY = leader.tipY;
-  const kneeX = leader.kneeX;
-  const kneeY = leader.kneeY;
-  const anchor = leaderAnchor(annotation, leader);
-
-  ctx.save();
-  ctx.strokeStyle = strokeColor;
-  ctx.fillStyle = strokeColor;
-  ctx.lineWidth = lineWidth;
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(anchor.x, anchor.y);
-  ctx.lineTo(kneeX, kneeY);
-  ctx.lineTo(tipX, tipY);
-  ctx.stroke();
-
-  const endStyle = leader.endStyle || 'arrow';
-  if (endStyle === 'circle') {
-    const r = 4;
-    ctx.beginPath();
-    ctx.arc(tipX, tipY, r, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    // arrow — filled (closed) by default for textbox leaders
-    const angle = Math.atan2(tipY - kneeY, tipX - kneeX);
-    drawArrowheadOnCanvas(ctx, tipX, tipY, angle, 7, 'closed');
-  }
-  ctx.restore();
+  tekenLeider(ctx, {
+    anker: leaderAnchor(annotation, leader),
+    knie: { x: leader.kneeX, y: leader.kneeY },
+    tip: { x: leader.tipX, y: leader.tipY },
+    koppen: leiderKoppen(annotation, leader),
+    strokeColor, lineWidth,
+  });
 }
 
 // Draw single annotation
@@ -3256,7 +3237,10 @@ export function redrawAnnotations(lightweight = false) {
   const vp = window.__pdfViewport;
   const _activeDoc = getActiveDocument();
   const useViewport = vp && vp.active && _activeDoc?.filePath;
-  const effectiveScale = useViewport ? vp.zoom : scale * dpr;
+  // Paginamodus met begrensde backing store (#1247, overlay-canvas-size.js):
+  // tekenen op die resolutie in plaats van op de dpr.
+  const overlayBacking = parseFloat(annotationCanvas.dataset?.backingScale);
+  const effectiveScale = useViewport ? vp.zoom : scale * (Number.isFinite(overlayBacking) && overlayBacking > 0 ? overlayBacking : dpr);
 
   // CRITICAL: in vector viewport mode, key the annotation page off
   // viewport.pageNum (what's currently drawn on #pdf-canvas) NOT

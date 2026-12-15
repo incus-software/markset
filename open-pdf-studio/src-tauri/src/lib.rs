@@ -3,6 +3,10 @@
 // default limit of 128. The 98-tool public catalog requires a limit of 512.
 #![recursion_limit = "512"]
 
+#[allow(dead_code)]
+mod updater_sleutels;
+#[cfg(desktop)]
+mod updater_controle;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod verkenner_pad;
 mod systeem_lettertypen;
@@ -45,6 +49,7 @@ pub mod ocr;
 pub mod ocr_talen;
 pub mod ocr_talen_app;
 pub mod pdfium_renderer;
+pub mod render_helpers;
 pub mod pdfx_cmyk;
 pub mod handtekening;
 pub mod headless;
@@ -67,9 +72,12 @@ pub mod print_lijst;
 // de sandbox-status op Linux.
 pub mod standaard_app;
 // Printen op Linux: rechtstreeks met CUPS via IPP, met lp/lpstat en het
-// printportaal als terugval (print_unix.rs). macOS houdt lp/lpstat in lib.rs.
+// printportaal als terugval (print_unix.rs). macOS houdt lp in lib.rs en
+// leest de printerlijst met lpstat (print_macos.rs).
 #[cfg(any(target_os = "linux", test))]
 pub mod cups_ipp;
+#[cfg(any(target_os = "macos", test))]
+pub mod print_macos;
 #[cfg(any(target_os = "linux", test))]
 pub mod print_unix;
 #[cfg(target_os = "windows")]
@@ -160,6 +168,17 @@ struct PageTypeCache(Mutex<HashMap<(String, u32), String>>);
 #[tauri::command]
 fn get_opened_file(state: tauri::State<OpenedFiles>) -> Vec<String> {
     state.0.lock().unwrap().clone()
+}
+
+/// Bestanden die een volgende start (single-instance) doorgaf. Los van de
+/// eigen startbestanden: die bepalen of de vorige sessie hersteld wordt.
+struct HandedOverFiles(Mutex<Vec<String>>);
+
+/// Geeft de doorgegeven bestanden en leegt de lijst. De frontend vraagt dit
+/// bij het opstarten, voor wat binnenkwam voordat zijn luisteraar er was.
+#[tauri::command]
+fn take_handed_over_files(state: tauri::State<HandedOverFiles>) -> Vec<String> {
+    std::mem::take(&mut *state.0.lock().unwrap())
 }
 
 /// Welk document opent een `RunEvent::Opened`-URL, als het een PDF is?
@@ -848,65 +867,13 @@ async fn get_printers() -> Result<String, String> {
             .map_err(|e| format!("Failed to enumerate printers: {}", e))?
     }
 
-    // macOS: unchanged, `lpstat` (the CUPS client tools are always there).
+    // macOS: `lpstat`, read so that the list does not depend on the system
+    // language (print_macos.rs, #1356).
     #[cfg(target_os = "macos")]
     {
-        // Use CUPS `lpstat -p` to list printers. Output format:
-        //   printer NAME is idle. enabled since ...
-        //   printer NAME disabled since ...
-        let output = std::process::Command::new("lpstat")
-            .args(&["-p"])
-            .output()
-            .map_err(|e| format!("Failed to run lpstat (is CUPS installed?): {}", e))?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            // No printers configured isn't strictly an error; return empty list.
-            if stderr.trim().is_empty() {
-                return Ok("[]".to_string());
-            }
-            return Err(format!("lpstat error: {}", stderr));
-        }
-
-        // Get the system default printer name (if any) via `lpstat -d`.
-        let default_name = std::process::Command::new("lpstat")
-            .args(&["-d"])
-            .output()
-            .ok()
-            .and_then(|o| {
-                let s = String::from_utf8_lossy(&o.stdout).to_string();
-                // "system default destination: NAME" or "no system default destination"
-                s.lines()
-                    .find_map(|line| {
-                        line.split_once(':').and_then(|(_, v)| {
-                            let v = v.trim();
-                            if v.is_empty() || v.starts_with("no ") { None } else { Some(v.to_string()) }
-                        })
-                    })
-            })
-            .unwrap_or_default();
-
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        let mut entries: Vec<String> = Vec::new();
-        for line in stdout.lines() {
-            let line = line.trim();
-            if !line.starts_with("printer ") { continue; }
-            let rest = &line["printer ".len()..];
-            let name = rest.split_whitespace().next().unwrap_or("").to_string();
-            if name.is_empty() { continue; }
-            let status_num: i32 = if rest.contains("disabled") { 0 } else { 3 }; // 3 = idle on Win32
-            let is_default = name == default_name;
-            // Match the Windows JSON shape: { Name, DriverName, PortName, Default, PrinterStatus }.
-            // CUPS has no port; an empty PortName keeps the shape the same.
-            let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-            entries.push(format!(
-                "{{\"Name\":\"{}\",\"DriverName\":\"CUPS\",\"PortName\":\"\",\"Default\":{},\"PrinterStatus\":{}}}",
-                escaped,
-                if is_default { "true" } else { "false" },
-                status_num
-            ));
-        }
-        Ok(format!("[{}]", entries.join(",")))
+        tauri::async_runtime::spawn_blocking(print_macos::lijst_printers)
+            .await
+            .map_err(|e| format!("Failed to enumerate printers: {}", e))?
     }
 
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
@@ -1316,81 +1283,47 @@ fn rename_file(app: tauri::AppHandle, old_path: String, new_path: String) -> Res
     Ok(true)
 }
 
-/// Run a PowerShell script with UAC elevation by writing it to a temp .ps1
-/// file, executing it as admin, and capturing errors via a log file.
+/// Runs this program itself with administrator rights (one UAC prompt) to
+/// carry out a printer action: `--printer <actie>` plus `extra`, see the crate
+/// open-pdf-printer. No script and no other program is involved. The elevated
+/// run writes its report to a temporary file; on failure the last line of that
+/// report is the error.
 #[cfg(target_os = "windows")]
-fn run_elevated_ps_script(script: &str) -> Result<(), String> {
-    let temp_dir = std::env::temp_dir();
+fn run_elevated_printer_action(actie: &str, extra: &[String]) -> Result<(), String> {
+    let programma = std::env::current_exe().map_err(|e| format!("Own program not found: {e}"))?;
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
+    let log_path = std::env::temp_dir().join(format!("ops_printer_{}.log", timestamp));
 
-    let script_path = temp_dir.join(format!("ops_printer_{}.ps1", timestamp));
-    let log_path = temp_dir.join(format!("ops_printer_{}.log", timestamp));
+    let mut argumenten = vec!["--printer".to_string(), actie.to_string()];
+    argumenten.extend(extra.iter().map(|a| {
+        if a.starts_with("--") { a.clone() } else { open_pdf_printer::citeer(a) }
+    }));
+    argumenten.push("--log".to_string());
+    argumenten.push(open_pdf_printer::citeer(&log_path.to_string_lossy()));
 
-    // Wrap the script: redirect all errors to a log file, write "OK" on success
-    let wrapped = format!(
-        r#"try {{
-{}
-'OK' | Out-File -FilePath '{}' -Encoding UTF8
-}} catch {{
-$_.Exception.Message | Out-File -FilePath '{}' -Encoding UTF8
-exit 1
-}}"#,
-        script,
-        log_path.to_string_lossy(),
-        log_path.to_string_lossy()
-    );
-
-    fs::write(&script_path, &wrapped)
-        .map_err(|e| format!("Failed to write temp script: {}", e))?;
-
-    // Launch elevated: Start-Process -Verb RunAs -Wait on the .ps1 file
-    // Build the -ArgumentList as a single quoted string with each param separated by commas.
-    // The script path is passed as a properly escaped argument, not interpolated into a command string.
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x08000000;
-    let script_path_str = script_path.to_string_lossy().to_string();
-    let arg_list = format!(
-        "'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','{}'",
-        script_path_str.replace('\'', "''")
-    );
-    let output = std::process::Command::new("powershell")
-        .arg("-NoProfile")
-        .arg("-NonInteractive")
-        .arg("-Command")
-        .arg(format!(
-            "Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList {}",
-            arg_list
-        ))
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Failed to launch elevated process: {}", e))?;
-
-    // Read the log file written by the elevated process
-    let log_content = fs::read_to_string(&log_path).unwrap_or_default();
-    let log_trimmed = log_content.trim();
-
-    // Cleanup temp files
-    let _ = fs::remove_file(&script_path);
+    let uitkomst = open_pdf_printer::verhoogd::draai(&programma, &argumenten.join(" "));
+    let verslag = fs::read_to_string(&log_path).unwrap_or_default();
     let _ = fs::remove_file(&log_path);
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(format!("UAC elevation failed: {}", stderr));
+    match uitkomst? {
+        0 => Ok(()),
+        code => Err(verslag
+            .lines()
+            .last()
+            .map(|regel| regel.trim_start_matches("Error: ").to_string())
+            .filter(|regel| !regel.is_empty())
+            .unwrap_or_else(|| format!("The printer action failed (exit code {code})."))),
     }
+}
 
-    if log_trimmed.is_empty() {
-        return Err("Elevated script produced no output — user may have cancelled UAC".to_string());
-    }
-
-    // Check BOM-prefixed "OK" (UTF-8 BOM from Out-File)
-    if log_trimmed == "OK" || log_trimmed.ends_with("OK") {
-        Ok(())
-    } else {
-        Err(format!("Elevated script error: {}", log_trimmed))
-    }
+/// The command line `--printer install|upgrade|remove` of this program: what
+/// the installer and `run_elevated_printer_action` start. Returns the exit
+/// code, or `None` when the arguments ask for no printer action and the app
+/// starts as usual.
+pub fn printer_opdracht(args: &[String]) -> Option<i32> {
+    open_pdf_printer::opdracht_van_opdrachtregel(args)
 }
 
 /// Install a virtual printer named "Open PDF Printer" using the built-in
@@ -1418,8 +1351,8 @@ exit 1
 /// Print to PDF" driver are ever removed or replaced: a printer of the
 /// user's own that happens to carry one of these names is left alone.
 ///
-/// The script text comes from print_formulieren.rs, the same source as the
-/// scripts the installer ships.
+/// The work is done by this program itself, started once with administrator
+/// rights (`--printer install`); the installer starts it the same way.
 #[tauri::command]
 fn install_virtual_printer(use_collection: Option<bool>) -> Result<bool, String> {
     // Draagbaar (#881): een Windows-printer met een poort naar een vaste map
@@ -1432,7 +1365,7 @@ fn install_virtual_printer(use_collection: Option<bool>) -> Result<bool, String>
         let use_collection = use_collection.unwrap_or(true);
         let poort = if use_collection {
             // Pre-create the spool dir. Windows file-ports require the port
-            // NAME to be the file path itself; the script adds the port.
+            // NAME to be the file path itself; the elevated run adds the port.
             let local = std::env::var("LOCALAPPDATA")
                 .map_err(|_| "LOCALAPPDATA not set".to_string())?;
             let spool_dir = std::path::Path::new(&local).join("OpenPDFPrinter").join("spool");
@@ -1445,11 +1378,10 @@ fn install_virtual_printer(use_collection: Option<bool>) -> Result<bool, String>
 
         // The user asked for this port, so an existing "Open PDF Printer" of
         // ours is re-created on it (the installer never does that).
-        let script = print_formulieren::script_installeren(&print_formulieren::Installatie {
-            poort,
-            bestaande_vervangen: true,
-        });
-        run_elevated_ps_script(&script)?;
+        run_elevated_printer_action(
+            "install",
+            &["--port".to_string(), poort, "--replace".to_string()],
+        )?;
         Ok(true)
     }
 
@@ -1468,7 +1400,7 @@ fn install_virtual_printer(use_collection: Option<bool>) -> Result<bool, String>
 fn remove_virtual_printer() -> Result<bool, String> {
     #[cfg(target_os = "windows")]
     {
-        run_elevated_ps_script(&print_formulieren::script_verwijderen())?;
+        run_elevated_printer_action("remove", &[])?;
         Ok(true)
     }
 
@@ -2275,6 +2207,39 @@ fn worker_pool_ready(
     pool: tauri::State<'_, std::sync::Arc<tokio::sync::OnceCell<worker_pool::WorkerPool>>>,
 ) -> bool {
     pool.get().is_some()
+}
+
+/// Which of the two files that draw pages (the worker and the PDFium library)
+/// are missing next to the app, for the notice about a virus scanner that took
+/// them away (#1427). Reads nothing but file metadata; on Android and iOS
+/// there is no sidecar, so nothing is missing there.
+#[tauri::command]
+fn render_helpers_status(app: tauri::AppHandle) -> serde_json::Value {
+    let worker = worker_pool::worker_exe_path();
+    let map = worker.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let stand = {
+        let _ = &app;
+        render_helpers::niets_verwacht(&map)
+    };
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let stand = {
+        let mut verwacht: Vec<(String, std::path::PathBuf)> = Vec::new();
+        let naam = |p: &std::path::Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        verwacht.push((naam(&worker), worker.clone()));
+        // Same folder and name as `init_pdfium` in the setup hook.
+        if let Ok(resource_dir) = app.path().resource_dir() {
+            let bibliotheek = pdfium_renderer::bibliotheek_verwacht_pad(&resource_dir);
+            verwacht.push((naam(&bibliotheek), bibliotheek));
+        }
+        render_helpers::bepaal(&map, &verwacht, |p| p.exists(), render_helpers::pool_stand())
+    };
+    serde_json::json!({
+        "folder": stand.map,
+        "missing": stand.ontbreekt,
+        "missingPaths": stand.ontbrekende_paden,
+        "cannotStart": stand.kan_niet_starten,
+    })
 }
 
 /// True when a pool error means the worker process itself went away (EOF or a
@@ -3396,6 +3361,7 @@ pub fn run(opts: StartupOpts) {
 
         if !worker_exe.exists() {
             eprintln!("[pool] pdfium-worker sidecar not found at {:?} — pool disabled, using in-proc PDFium", worker_exe);
+            render_helpers::zet_pool_stand(render_helpers::POOL_ZONDER_BESTAND);
             return;
         }
 
@@ -3405,6 +3371,7 @@ pub fn run(opts: StartupOpts) {
                 if pool.is_ready() {
                     eprintln!("[pool] initialised with {} workers", pool.workers.len());
                     let _ = pool_for_init.set(pool);
+                    render_helpers::zet_pool_stand(render_helpers::POOL_GEREED);
                     // Idle-trim: open pagina-handles in de workers kosten op
                     // zware CAD-pagina's ruim 1 GB per worker. Na 5 min zonder
                     // renders geven de workers die parse-state terug; de
@@ -3422,17 +3389,20 @@ pub fn run(opts: StartupOpts) {
                     });
                 } else {
                     eprintln!("[pool] no workers became ready — pool disabled");
+                    render_helpers::zet_pool_stand(render_helpers::POOL_MISLUKT);
                     pool.shutdown().await;
                 }
             }
             Err(e) => {
                 eprintln!("[pool] spawn_pool failed: {} — pool disabled", e);
+                render_helpers::zet_pool_stand(render_helpers::POOL_MISLUKT);
             }
         }
     });
 
     let mut builder = tauri::Builder::default()
         .manage(OpenedFiles(Mutex::new(opened_files)))
+        .manage(HandedOverFiles(Mutex::new(Vec::new())))
         .manage(central_review_transport::Transport::default())
         .manage(verkenner_acties::ShellActieWachtrij::met(start_shell_actie))
         .manage(LockedFiles(Mutex::new(HashMap::new())))
@@ -3536,6 +3506,20 @@ pub fn run(opts: StartupOpts) {
                         let _ = app.fs_scope().allow_file(path);
                     }
                     if !files.is_empty() {
+                        // Ook bewaren: een start die binnenkomt terwijl het
+                        // venster nog laadt, vindt nog geen luisteraar; de
+                        // frontend haalt de lijst bij het opstarten op met
+                        // take_handed_over_files. Dubbel openen kan niet: een
+                        // pad dat al open is, krijgt zijn bestaande tabblad.
+                        {
+                            let state = app.state::<HandedOverFiles>();
+                            let mut bewaard = state.0.lock().unwrap();
+                            for path in &files {
+                                if !bewaard.contains(path) {
+                                    bewaard.push(path.clone());
+                                }
+                            }
+                        }
                         let _ = app.emit("open-files", &files);
                     }
                 }));
@@ -3605,6 +3589,17 @@ pub fn run(opts: StartupOpts) {
     if let Some(browser_args) = &headless_browser_args {
         headless::pas_context_aan(&mut context, browser_args);
     }
+    // Meerdere bestanden tegelijk geopend vanuit de Verkenner: elke start
+    // wacht tot de hoofdinstantie haar bestanden kan ontvangen, anders gaat
+    // een start die net te vroeg kijkt als eigen app verder.
+    #[cfg(target_os = "windows")]
+    if !instantie::slaat_single_instance_over(&args, std::env::var("OPDS_DETACHED").ok().as_deref()) {
+        // Eerst het startslot: gelijktijdige starts gaan een voor een verder
+        // (zie instantie::neem_startslot). Het komt vrij in setup, zodra het
+        // hoofdvenster bestaat.
+        instantie::neem_startslot(&context.config().identifier);
+        instantie::wacht_op_hoofdinstantie(&context.config().identifier);
+    }
 
     // Remember the main window's size, position and maximised state between
     // sessions (#1025, #1126; venstertoestand.rs). Only the first instance
@@ -3625,6 +3620,12 @@ pub fn run(opts: StartupOpts) {
             // First: the main window, with its new-window handler (#1331).
             #[cfg(desktop)]
             hoofdvenster::maak(app.handle())?;
+            // Het ontvangstvenster van de single-instance-plugin en het
+            // hoofdvenster bestaan nu: de volgende gelijktijdige start mag
+            // verder en geeft haar bestanden aan deze instantie. Mislukt het
+            // venster, dan stopt de app en komt het slot vanzelf vrij.
+            #[cfg(target_os = "windows")]
+            instantie::geef_startslot_vrij();
 
             // Set before any detached process is launched: children inherit the
             // private loopback endpoint. No document data is put in the environment.
@@ -3860,8 +3861,11 @@ pub fn run(opts: StartupOpts) {
             spraak::tts_speak,
             spraak::tts_stop,
             get_opened_file,
+            take_handed_over_files,
             verkenner_acties::get_shell_action,
             updates_managed_externally,
+            #[cfg(desktop)]
+            updater_controle::check_update_trusted,
             save_session,
             load_session,
             get_username,
@@ -3943,6 +3947,7 @@ pub fn run(opts: StartupOpts) {
             ocr_talen_app::ocr_languages_list,
             ocr_talen_app::ocr_language_download,
             worker_pool_ready,
+            render_helpers_status,
             render_pdf_page_region,
             doorlopend_scherp_beschikbaar,
             compare_pixel_pair,

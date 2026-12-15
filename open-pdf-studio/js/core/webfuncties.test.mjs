@@ -133,6 +133,9 @@ const DIENSTEN = {
   'js/help/release-notes.js': 'js/help/release-notes.js',
   'js/help/previous-version.js': null, // knop ribbon-previous-version
   'js/core/draagbaar.js': null, // releasepagina via openExtern, knop ribbon-check-updates (#881)
+  // Uitleg bij ontbrekende hulpbestanden (#1427): de gebruiker opent hem zelf
+  // via openExtern; de melding bestaat alleen in de desktop-app.
+  'js/help/render-helpers-melding.js': null,
   'js/solid/components/dialogs/FeedbackDialog.jsx': 'js/solid/components/dialogs/FeedbackDialog.jsx',
   'js/solid/data/symbolLibraryOnline.js': 'js/solid/stores/symbolLibraryOnlineStore.js',
   // Extensiecatalogus (#969): downloads via Rust, alleen in de app; de

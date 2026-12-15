@@ -88,6 +88,10 @@ jobs:
       - name: Test native PNG embedding
         run: cargo test --locked -p open-pdf-image
 
+      - name: Test the virtual printer decisions on a simulated print server
+        working-directory: .
+        run: cargo test --locked -p open-pdf-printer
+
       - name: Run unit tests
         env:
           OPS_UNICODE_FONT_DIR: ${{ runner.temp }}/ops-unicode-fonts
@@ -114,6 +118,12 @@ jobs:
         run: |
           node scripts/test-pdfjs-zoom-browser.mjs
           node scripts/test-annotation-dates-browser.mjs
+
+      # Canvas memory while zooming a large PDF many times (#1247): stays under
+      # the budget the app keeps for WebKit, and every page in view is drawn.
+      - name: Test canvas memory while zooming (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-canvas-budget-browser.mjs
 
       - name: Test PDF-only Thin Lines (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -166,6 +176,9 @@ jobs:
         run: node scripts/test-quantities-area-browser.mjs
       - name: Test quantities configuration files (Linux)
         run: node scripts/test-quantities-config-browser.mjs
+      - name: Test user profile export, import, backups and bulk tool sets (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-profile-export-import-browser.mjs
 
       - name: Test MCP document screenshot in both views (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -202,6 +215,11 @@ jobs:
         working-directory: open-pdf-studio
         run: node scripts/test-link-target-marks-browser.mjs
 
+      - name: Test batch links (Linux)
+        if: runner.os == 'Linux'
+        working-directory: open-pdf-studio
+        run: node scripts/test-batch-links-browser.mjs
+
       - name: Test Space pan and Ctrl-wheel zoom (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-space-pan-browser.mjs
@@ -237,6 +255,13 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-compare-wheel-browser.mjs
 
+      # Save the overlay of a comparison as a PDF (#1362), in the real app:
+      # the pair on screen and all pairs, coloured sides with an alignment,
+      # the split line, and the same overlay as page images.
+      - name: Test saving the compare overlay as a PDF (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-compare-overlay-export-browser.mjs
+
       - name: Test tab switch across view modes (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-tab-view-mode-browser.mjs
@@ -257,9 +282,49 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-round31-browser.mjs
 
+      - name: Test the page scale in the status bar (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-status-scale-browser.mjs
+
+      - name: Test the view frame on the page thumbnails (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-zichtkader-browser.mjs
+
+      - name: Test round 35 (ribbon, properties panel, status bar) (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-round35-browser.mjs
+
       - name: Text highlight blending regression
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-highlight-blending-browser.mjs
+
+      - name: Test text highlight mode on running text (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-text-highlight-prose-browser.mjs
+
+      - name: Test mirroring an arc (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-arc-mirror-browser.mjs
+
+      - name: Test round 38 (comment text after saving, paste style) (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-round38-browser.mjs
+
+      - name: Test rotating a polyline and a freehand drawing (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-rotate-polyline-freehand-browser.mjs
+
+      - name: Test the number format and undo of form fields (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-form-number-format-browser.mjs
+
+      - name: Test the fit mode per tab (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-fit-mode-per-tab-browser.mjs
+
+      - name: Test the notice for missing page files (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-render-helpers-notice-browser.mjs
 
       - name: Test RTL currency consumers (Linux)
         if: matrix.platform == 'ubuntu-22.04'
@@ -275,9 +340,26 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-save-print-ui-browser.mjs
 
+      - name: Test print dialog size, Pages field and one-off settings (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-print-dialog-browser.mjs
+
+      - name: Test tiling a page across sheets in the print dialog (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-print-tiles-browser.mjs
+
       - name: Test reverse font substitutions and save roundtrip (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: node scripts/test-fontkit-reverse-browser.mjs
+
+      - name: Test pasting an image and the most recent copy (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: node scripts/test-paste-image-browser.mjs
+      - name: Test What's New list, paging and monthly statistic (Linux)
+        run: node scripts/test-whats-new-browser.mjs
+
+      - name: Test the running numbers in What's New (Linux)
+        run: node scripts/test-whats-new-numbers-browser.mjs
 
       - name: Test Windows user updater configuration
         run: node --test scripts/windows-user-update.test.mjs
@@ -344,6 +426,16 @@ jobs:
       - name: Build Tauri app
         if: matrix.platform == 'windows-latest'
         run: npm run tauri build -- --no-bundle
+
+      - name: Test the choice of the trusted updater key
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: .
+        run: cargo test --locked --manifest-path open-pdf-studio/scripts/updater-native-tests/Cargo.toml
+
+      - name: Test the check for missing page files
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: .
+        run: cargo test --locked --manifest-path open-pdf-studio/scripts/render-helpers-native-tests/Cargo.toml
 
       - name: Test Windows duplex buffer handling (no print jobs)
         if: matrix.platform == 'windows-latest'

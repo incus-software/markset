@@ -10,6 +10,7 @@ import { docHasScale } from '../../../markset/page-scale.js'; // Markset
 import { documentHeeftSchaal } from '../../annotations/schaal-op-punt.js';
 import { handmatigeSchaal } from '../../annotations/eenhedenstelsel.js';
 import { meldMetingZonderSchaal } from '../meting-zonder-schaal.js';
+import { zonderDubbelEindpunt } from './dubbelklik-afronden.js';
 import {
   enterTypeLengthMode,
   exitTypeLengthMode,
@@ -471,6 +472,25 @@ function _measureMultiClickDown(ctx, e, toolType) {
     } else if (isArea && state.measurePoints && state.measurePoints.length >= 3) {
       // In outer phase with enough points: close outer and enter holes phase
       _closeOuterAndEnterHolesPhase(ctx, state);
+    } else {
+      _finishMeasure(ctx, toolType);
+    }
+    return;
+  }
+
+  // Double-click finishes (#1375), like polyline and polygon. The second real
+  // click already added a duplicate vertex; it is dropped first.
+  if (e.detail === 2) {
+    if (!state.measurePoints) return;
+    state.measurePoints = zonderDubbelEindpunt(state.measurePoints, ctx.scale);
+    if (isArea && state.measurePhase === 'holes') {
+      // A hole in progress (3+ points) closes; otherwise the area is committed.
+      if (state.measurePoints.length >= 3) _closeCurrentHole(ctx, state);
+      else _finishMeasureWithHoles(ctx);
+    } else if (isArea && state.measurePoints.length >= 3) {
+      // Same as Enter in Filled Area: close the outer contour and commit.
+      _closeOuterAndEnterHolesPhase(ctx, state);
+      _finishMeasureWithHoles(ctx);
     } else {
       _finishMeasure(ctx, toolType);
     }
