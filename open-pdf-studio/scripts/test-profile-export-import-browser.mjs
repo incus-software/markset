@@ -159,7 +159,9 @@ try {
   await importFile(bytes, { mode: 'replace' });
   now = await prefs([...KEYS, 'rectStrokeColor']);
   assert.equal(now.theme, 'dark');
-  assert.equal(now.rectStrokeColor, '#FF0000', 'what the file holds, not the local change');
+  // Markset: the colour scheme makes the default black, so compare with the file itself.
+  assert.equal(now.rectStrokeColor, profile.data.preferences.values.rectStrokeColor ?? '#FF0000', 'what the file holds, not the local change');
+  assert.notEqual(now.rectStrokeColor, '#abcdef');
   assert.equal(now.authorName, 'Colleague');
   assert.equal(now.mcpPort, 9777);
   assert.deepEqual(await toolSets(), [
@@ -186,7 +188,7 @@ try {
   await page.locator('.profile-result').waitFor();
   assert.deepEqual(await prefs(KEYS), own, 'the preferences from before the first import are back');
   assert.deepEqual(await toolSets(), ownSets);
-  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'default');
+  assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), 'light'); // Markset: Light is the default theme
   await page.locator('#profile-tab-restore').click();
   await page.locator('[data-profile-backup]').first().waitFor();
   assert.equal(await page.locator('[data-profile-backup]').count(), 4, 'a restore keeps a backup too');
