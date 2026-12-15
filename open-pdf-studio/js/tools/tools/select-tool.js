@@ -151,6 +151,13 @@ export const selectTool = {
         const canEditLeader = supportsLeaders && !selAnn.locked && e.button === 0 &&
           selAnn.page === doc.currentPage && !isNagebootsteDubbelklik(e);
         const branch = canEditLeader && e.shiftKey && leaderNode(selAnn, handleType);
+        // The properties panel shows the line endings of a text box only
+        // while it has a leader (#1349): after adding or removing one, show
+        // the panel for the box as it is now.
+        const toonNaLeiderWijziging = () => {
+          if ((doc.selectedAnnotations || []).length === 1) ctx.showProperties(selAnn);
+          else ctx.redraw();
+        };
         if (canEditLeader && (handleType === HANDLE_TYPES.LEADER_ADD || branch)) {
           const before = ctx.cloneAnnotation(selAnn);
           const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 11);
@@ -158,7 +165,7 @@ export const selectTool = {
           selAnn.leaders = [...(selAnn.leaders || []), leader];
           selAnn.modifiedAt = new Date().toISOString();
           recordModify(selAnn.id, before, ctx.cloneAnnotation(selAnn));
-          ctx.redraw();
+          toonNaLeiderWijziging();
           return;
         }
         // Textbox leader: × delete button — splice that leader and commit undo
@@ -171,7 +178,7 @@ export const selectTool = {
             selAnn.modifiedAt = new Date().toISOString();
             recordModify(selAnn.id, before, ctx.cloneAnnotation(selAnn));
           }
-          ctx.redraw();
+          toonNaLeiderWijziging();
           return;
         }
         // Dubbelklik op het draaipunt (#826): terug naar het midden.
@@ -284,9 +291,14 @@ export const selectTool = {
         }
         ctx.redraw();
       } else if (e.shiftKey) {
-        // Shift+click: additive selection (do not start drag)
+        // Shift+click: toggles the annotation in the selection (no drag). A
+        // click on a selected one removes it, and with it the rest of its
+        // group (groupId), since a group is selected as one unit.
         if (ctx.isSelected(clickedAnnotation)) {
-          // Already selected — leave as is (additive doesn't remove)
+          const uitTeHalen = clickedAnnotation.groupId && doc
+            ? doc.annotations.filter(a => a.groupId === clickedAnnotation.groupId)
+            : [clickedAnnotation];
+          for (const a of uitTeHalen) ctx.removeFromSelection(a);
         } else {
           ctx.addToSelection(clickedAnnotation);
         }

@@ -184,7 +184,12 @@
     "fileAttachment": "Adjunta un fitxer",
     "fileAttachmentTitle": "Fitxer adjunt: feu clic a la pàgina i trieu un fitxer",
     "link": "Link",
-    "linkTitle": "Insert a hyperlink: select text first, or drag a rectangle on the page"
+    "linkTitle": "Insert a hyperlink: select text first, or drag a rectangle on the page",
+    "fontSize": "Size",
+    "fontSizeHint": "Font size of a text box or callout: select one, or choose the Text Box or Callout tool",
+    "linkMore": "More link options",
+    "batchLinks": "Batch links...",
+    "batchLinksTitle": "Create many links at once: find sheet numbers or other terms on all pages and link them to their pages"
   },
   "view": {
     "pageDisplay": "Visualització de pàgina",
@@ -375,6 +380,17 @@
     },
     "truncated": "Massa diferències: comproveu l'alineació o la sensibilitat.",
     "selectForClouds": "Selecciona per a núvols al document nou",
+    "overlayExport": {
+      "button": "Save overlay as PDF",
+      "hint": "A new PDF of the overlay as it is set up here",
+      "needOverlay": "Choose Overlay or Split line to save the overlay",
+      "current": "Current page…",
+      "all": "All compared pages ({{count}})…",
+      "saved": "Overlay saved",
+      "savedImages": "Overlay saved as page images",
+      "failed": "The overlay could not be saved",
+      "fileSuffix": "overlay"
+    },
     "report": {
       "button": "Informe",
       "csv": "Exporta la llista de canvis (CSV)…",
@@ -391,6 +407,7 @@
       "sourcePixel": "Dibuix",
       "sourceText": "Text",
       "cloudSubject": "Comparació",
+      "charsMissing": "Some characters could not be shown in this report. The CSV report has the full text.",
       "before": "Abans",
       "after": "Després",
       "col": {
@@ -568,7 +585,11 @@
     "layer": "Capa",
     "symbolTypeGroup": "Tipus de símbol",
     "editType": "Edita el tipus",
-    "editTypeHint": "Edita les línies d'aquest tipus de símbol"
+    "editTypeHint": "Edita les línies d'aquest tipus de símbol",
+    "noFill": "No fill",
+    "noBorder": "No border",
+    "fontSizeLabel": "Size:",
+    "fontSizeHint": "Font size in points ({{mm}} mm on paper)"
   },
   "arrange": {
     "alignment": "Alineació",
@@ -765,13 +786,19 @@
     "spotCoordDone": "Coord. punt: feu clic en un altre punt per a una etiqueta nova, o premeu Escape",
     "wallDoor": "Door in wall",
     "wallWindow": "Window in wall",
-    "wallOpeningHint": "Width {{width}}: click a wall to place the opening; a door swings to the side you click. Type another width and press Enter to change it",
-    "wallOpeningBadWidth": "Not a width: {{text}}",
-    "wallOpeningNoWall": "Click on a wall to place the opening",
+    "wallOpeningHint": "Width {{width}}: click on an existing wall. Other width: type it (e.g. {{example}}, bare number = mm) + Enter",
+    "wallOpeningHintImperial": "Width {{width}}: click on an existing wall. Other width: type it (e.g. {{example}}, bare number = inches) + Enter",
+    "wallOpeningTyped": "Width: {{width}}",
+    "wallOpeningPointerDoor": "Width {{width}}: click on a wall; the door swings to the side you click",
+    "wallOpeningPointerWindow": "Width {{width}}: click on a wall",
+    "wallOpeningBadWidth": "Not a width: {{text}}. Type e.g. {{example}} and press Enter",
+    "wallOpeningNoWall": "No wall here. Click on a wall, or draw one first: {{wallTool}} tool on the {{tab}} tab",
+    "wallOpeningNoWalls": "This page has no walls yet. Draw one first: {{wallTool}} tool on the {{tab}} tab",
     "wallOpeningOverlap": "Not placed: the opening would overlap another opening in this wall",
-    "wallOpeningNoFit": "Not placed: the opening does not fit in this wall",
+    "wallOpeningNoFit": "Not placed: an opening of {{width}} does not fit in this wall",
+    "wallOpeningNoFitNoScale": "Not placed: {{width}} does not fit in this wall. No scale set: use {{calibrate}} on the {{tab}} tab",
     "wallOpeningLayered": "Not placed: this wall is one layer of a layered wall",
-    "wallOpeningNoScale": "Set a measurement scale on this page first",
+    "wallOpeningNoScale": "This page has no measurement scale. Set it first: {{calibrate}} on the {{tab}} tab",
     "originHint": "Origen: feu clic al punt que serà (0, 0)",
     "stretch": "Estira",
     "enlarge": "Amplia",

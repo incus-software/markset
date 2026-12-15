@@ -32,6 +32,7 @@ import { ensureSysteemType, getSysteemTypeById } from '../../annotations/systeem
 import { computeTextboxContentHeight } from '../../annotations/rendering/shapes.js';
 import { pasRegelafstandAanDoos } from '../../annotations/rendering/textbox-layout.js';
 import { maatVanGedraaideVorm } from './gedraaide-vorm-maat.js';
+import { metGeometrieTransform } from './vreemde-draaiing.js';
 import { tekstvakRotatie, tekstvakMaat, rectBinnenRd } from './tekstvak-rotatie.js';
 import { onzichtbaarVlakUitExtra, randloosUitExtra } from './geen-rand.js';
 import { opmerkingUitAnnot, zonderDubbeleOpmerking } from './annotatie-opmerking.js';
@@ -43,7 +44,7 @@ import {
   maatlijnUitBestand, lijnBreedteUitBestand, pijlKopVullingUitBestand, meetlijnKoppenUitBestand,
 } from './maatlijn-uit-bestand.js';
 import { eigenTekststempel, tekststempelKleur } from './stempel-tekst.js';
-import { koppenUitBestand, calloutKoppenUitBestand } from '../lijnkoppen.js';
+import { koppenUitBestand, calloutKoppenUitBestand, leiderKoppenUitBestand } from '../lijnkoppen.js';
 import { kiesTekstvakTekst, runsZonderInspringing } from './tekstvak-tekst.js';
 import { inzetUitDsMarge, tolerantieVoorDsInzet } from '../../annotations/rendering/textbox-layout.js';
 import { caretPropsFromPdf, textEditPropsFromPdf } from './correction-load.js';
@@ -60,7 +61,7 @@ import { bijlageBron } from '../bijlage-annotatie.js';
 import { stempelGeometrie, kiesStempelWeergave, oudeStempelDraaiing } from './stempel-geometrie.js';
 import { inktUitBestand } from './inkt-uit-bestand.js';
 import { gedraaideMarkeringUitBestand } from '../../annotations/markering-quads.js';
-import { hartlijnUitRect } from '../vorm-rand-inzet.js';
+import { hartlijnUitRect, zonderBBoxInzet } from '../vorm-rand-inzet.js';
 
 /**
  * Zet een PDF-annotatie om naar het model van de app.
@@ -173,12 +174,17 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
     }
     return pluginAnn;
   }
+  // Door een ander programma gedraaid zonder de punten te draaien (#1330):
+  // de punten naar waar de appearance ze tekent (vreemde-draaiing.js).
+  if (extraColors.geometrieTransform) {
+    ({ annot, extraColors } = metGeometrieTransform(annot, extraColors));
+  }
 
   // Echte maat van een gedraaide vorm waarvan /Rect de assen-uitgelijnde
   // omhullende is (rechthoek, ellips, maskeervlak, parametrisch symbool).
   // Kandidaten: de eigen /OPS_Maat en de /BBox van de appearance, die de vorm
   // ongedraaid tekent. Zie gedraaide-vorm-maat.js.
-  const echteVormMaat = (omhullende) => maatVanGedraaideVorm({
+  const echteVormMaat = (omhullende) => zonderBBoxInzet(maatVanGedraaideVorm({
     rotatie: extraColors.rotation,
     omhullende,
     kandidaten: [
@@ -186,6 +192,24 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       (extraColors.bboxWidth && extraColors.bboxHeight)
         ? { width: extraColors.bboxWidth, height: extraColors.bboxHeight } : null,
     ],
+    paginaRotatie: viewport.rotation || 0,
+  }), (extraColors.vormBBoxInzet || 0) * (viewport.scale || 1));
+
+  // /Rotate van een rechthoek of ellips van een ander programma (#1330):
+  // tegen de klok in, in de ruimte van de ongedraaide pagina, zoals bij een
+  // tekstvak (tekstvak-interop.js). Rechtop op een gedraaide pagina is dus
+  // /Rotate gelijk aan die van de pagina. Geeft de hoek met de klok mee op
+  // het scherm, of 0.
+  const hoekUitRotate = (rotate) => {
+    if (!Number.isFinite(rotate)) return 0;
+    return ((Math.round((viewport.rotation || 0) - rotate) % 360) + 360) % 360;
+  };
+  // Zelfde, voor een hoek uit /Rotate van een ander programma (#1330).
+  const vormMaatBijHoek = (omhullende, rotatie) => maatVanGedraaideVorm({
+    rotatie,
+    omhullende,
+    kandidaten: [(extraColors.bboxWidth && extraColors.bboxHeight)
+      ? { width: extraColors.bboxWidth, height: extraColors.bboxHeight } : null],
     paginaRotatie: viewport.rotation || 0,
   });
 
@@ -241,6 +265,8 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
         strokeColor: link.kleur,
         lineWidth: link.dikte,
         linkHighlight: link.markering,
+        // Gemaakt door Batch links (#1324): de run, zodat een volgende run hem vindt.
+        ...(link.batch ? { batchLink: link.batch } : {}),
         // pdf.js-id: pdf/link-layer.js laat de klikbare laag van deze link weg,
         // de app tekent en volgt hem zelf.
         ...(annot.id ? { pdfLinkId: annot.id } : {}),
@@ -571,6 +597,11 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           sqX = cx - sqW / 2;
           sqY = cy - sqH / 2;
         }
+      } else if (hoekUitRotate(extraColors.annotRotate)) {
+        // Hoek alleen in /Rotate (een ander programma, #1330); /Rect is de
+        // omhullende van de gedraaide vorm.
+        sqRotation = hoekUitRotate(extraColors.annotRotate);
+        ({ x: sqX, y: sqY, width: sqW, height: sqH } = vormMaatBijHoek(sqRect, sqRotation));
       } else if (!extraColors.borderCloudy) {
         // Met /RD ligt de rand binnen /Rect (pdf/vorm-rand-inzet.js).
         const hart = hartlijnUitRect(rect, extraColors.vormRd,
@@ -633,6 +664,10 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           crX = cx - crW / 2;
           crY = cy - crH / 2;
         }
+      } else if (hoekUitRotate(extraColors.annotRotate)) {
+        // Hoek alleen in /Rotate: zie de rechthoek (#1330).
+        crRotation = hoekUitRotate(extraColors.annotRotate);
+        ({ x: crX, y: crY, width: crW, height: crH } = vormMaatBijHoek(crRect, crRotation));
       } else if (!extraColors.borderCloudy) {
         // Met /RD ligt de rand binnen /Rect (pdf/vorm-rand-inzet.js).
         const hart = hartlijnUitRect(rect, extraColors.vormRd,
@@ -800,12 +835,18 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
             extraColors.irtRectKey) {
           // LE entry: ['/None', '/Circle' or '/OpenArrow' etc.]
           const le = annot.lineEndings || [];
-          const endStyle = (le[1] === 'Circle') ? 'circle' : 'arrow';
+          // The line endings of the text box's own (#1349): /LE with
+          // /OPS_LineHeads and /OPS_HeadSize. Without those it is a leader of
+          // before: a closed head, or the round end ('circle').
+          const koppen = leiderKoppenUitBestand(le, extraColors.opsLineHeads, extraColors.opsHeadSize,
+            { tak: !!extraColors.opsLeaderAnchor });
+          const endStyle = (!koppen && le[1] === 'Circle') ? 'circle' : 'arrow';
           return {
             __textboxLeader: true,
             page: pageNum,
             irtRectKey: extraColors.irtRectKey,
             irtId: extraColors.irtId || annot.inReplyTo,
+            ...(koppen ? { koppen } : {}),
             leader: {
               id: extraColors.opsLeaderId || (Date.now().toString(36) + Math.random().toString(36).substr(2, 6)),
               ...(extraColors.opsLeaderAnchor && { anchorNode: extraColors.opsLeaderAnchor }),
@@ -1293,7 +1334,13 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
         // hoekpunten en /OPS_Rotation de hoek. Het model houdt de ongedraaide
         // vorm met de hoek ernaast, zoals het scherm hem tekent (zie
         // saver/vorm-draaiing.js). Een vrije wolk draait de app niet.
-        const polyRotatie = polyType !== 'cloudPolyline' && extraColors.rotation ? extraColors.rotation : 0;
+        // Een veelhoek die een ander programma draaide (#1330): de punten
+        // staan na metGeometrieTransform al gedraaid, de hoek komt in het
+        // eigenschappenpaneel (met de klok mee op het scherm).
+        const vreemdeHoek = Number.isFinite(extraColors.vreemdeHoek)
+          ? ((Math.round(-extraColors.vreemdeHoek * 100) / 100 % 360) + 360) % 360 : 0;
+        const polyRotatie = polyType !== 'cloudPolyline' && (extraColors.rotation || vreemdeHoek)
+          ? (extraColors.rotation || vreemdeHoek) : 0;
         // Krommen (#1169): /Vertices is het vlakgemaakte pad; de knopen en
         // stuurpunten staan in eigen sleutels. De knopen nemen de plaats in
         // van de punten uit /Vertices; de rest van deze tak (draaiing, vak)
@@ -1483,7 +1530,12 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       let fontUnderline = extraColors.fontUnderline ?? extraColors.dsUnderline ?? false;
       let fontStrikethrough = extraColors.fontStrikethrough ?? extraColors.dsStrikethrough ?? false;
       // Uitlijning uit /Q (#619); zonder /Q links, de standaard van de app.
-      const textAlign = { 1: 'center', 2: 'right' }[extraColors.q];
+      // Zonder /Q telt text-align uit /DS: daar zetten sommige programma's hem.
+      const textAlign = extraColors.q !== undefined ? { 1: 'center', 2: 'right' }[extraColors.q]
+        : { center: 'center', right: 'right' }[extraColors.dsTextAlign];
+      // Verticale uitlijning: de eigen sleutel, anders text-valign uit /DS.
+      const textVAlign = extraColors.textVAlign
+        || { middle: 'middle', bottom: 'bottom' }[extraColors.dsTextVAlign];
 
       // /Contents draagt de getypte tekst (met witregels, zonder de
       // afbrekingen van de appearance); de appearance-regels zijn de
@@ -1496,6 +1548,14 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       });
       if (!text.trim() && annot.richText?.str) {
         text = annot.richText.str.trimEnd();
+      }
+      // The text colour is in /DS. pdf.js takes it from the appearance: the
+      // fill colour in effect at the first text. In a box without text that
+      // is the background, and with coloured runs the colour of the first
+      // run. So /DS decides for a file of the app, and for any appearance
+      // that shows no text.
+      if (extraColors.dsKleur && (extraColors.opsRotationKey || !appearanceTekst.trim())) {
+        textColor = extraColors.dsKleur;
       }
       // Inline opmaak uit /RC: alleen als de platte tekst (op witruimte na)
       // overeenkomt met Contents — anders zijn de runs niet te vertrouwen.
@@ -1518,8 +1578,16 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
       }
 
       // For FreeText annotations, annot.color (C entry) is the background/fill color per PDF spec
-      // Border color: IC entry or appearance stream stroke color (extracted via pdf-lib)
-      let borderColor = extraColors.ic || extraColors.apStrokeColor || '#000000';
+      // Border color: the app's own key (/OPS_BorderColor, in files of
+      // earlier versions /IC; both in extraColors.ic), else what the
+      // appearance strokes with, else the colour in /DA (see
+      // ../tekstvak-interop.js). The own key only counts while the appearance
+      // still strokes the box or the callout line in that colour: another
+      // editor rebuilds the appearance from /DA and leaves the key as it
+      // was, also in files from before /OPS_APSum.
+      const eigenRandkleur = extraColors.ic && extraColors.apRandVoorTekst
+        && extraColors.ic.toLowerCase() !== extraColors.apRandVoorTekst.toLowerCase() ? null : extraColors.ic;
+      let borderColor = eigenRandkleur || extraColors.apStrokeColor || extraColors.daLijnkleur || '#000000';
       if (borderColor === '#000000' && annot.borderColor) {
         borderColor = colorArrayToHex(annot.borderColor, '#000000');
       }
@@ -1588,6 +1656,19 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           coY = rdVp.y;
           coW = rdVp.width;
           coH = rdVp.height;
+          // A turned callout: /RD gives the bounding box of the turned text
+          // box. The model carries the box before turning, about the same
+          // centre; without this a box turned a quarter came back with width
+          // and height swapped, and swapped again on every save.
+          if (ftRotation !== 0) {
+            const coMaat = tekstvakMaat({ rotatie: ftRotation, extra: extraColors, rectVp: rdVp });
+            if (coMaat.width > 0 && coMaat.height > 0) {
+              coW = coMaat.width;
+              coH = coMaat.height;
+              coX = rdVp.x + rdVp.width / 2 - coW / 2;
+              coY = rdVp.y + rdVp.height / 2 - coH / 2;
+            }
+          }
         }
         // Some authoring tools bake a Rect/RD box a little too tight for the
         // annotation's own Contents. Other editors paint the file's own baked
@@ -1607,10 +1688,11 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           padding: dsInzet ?? borderWidth ?? 0, neededHeight: coNeededH, tolerantie: dsInzet != null ? tolerantieVoorDsInzet(dsInzet, fontSize, extraColors.lineSpacing) : 0,
         });
         coH = coPas.height;
-        // Callout stroke color: IC > AP stroke > borderColor fallback
-        const coStrokeColor = extraColors.ic || extraColors.apStrokeColor || borderColor;
-        // Fill color: C entry is the background for FreeText
-        const coFillColor = bgColor || extraColors.cColor || '#FFFFD0';
+        // Callout stroke color: the border colour worked out above.
+        const coStrokeColor = borderColor;
+        // Fill color: C entry is the background for FreeText. No /C and no
+        // filled box in the appearance: no fill, as every viewer shows it.
+        const coFillColor = bgColor;
         // Convert callout line points to viewport coordinates
         const [clArrowVx, clArrowVy] = convertPoint(calloutLine[0], calloutLine[1]);
         let clKneeVx, clKneeVy, clArmVx, clArmVy;
@@ -1633,7 +1715,7 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           ...(textRuns ? { textRuns } : {}),
           color: coStrokeColor,
           strokeColor: coStrokeColor,
-          fillColor: coFillColor || '#FFFFD0',
+          fillColor: coFillColor,
           textColor: textColor,
           fontSize: fontSize,
           borderStyle: borderStyle,
@@ -1648,7 +1730,7 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
           fontStrikethrough: fontStrikethrough,
           ...(textAlign ? { textAlign } : {}),
           // Verticale uitlijning: de callout tekent en bewaart hem net als een tekstvak.
-          ...(extraColors.textVAlign ? { textVAlign: extraColors.textVAlign } : {}),
+          ...(textVAlign ? { textVAlign } : {}),
           arrowX: clArrowVx,
           arrowY: clArrowVy,
           kneeX: clKneeVx,
@@ -1701,7 +1783,7 @@ async function converteerPdfAnnotatie(annot, pageNum, viewport, stampImageMap, a
         height: ftHeight,
         rotation: ftRotation,
         ...(extraColors.boxShape ? { boxShape: extraColors.boxShape } : {}),
-        ...(extraColors.textVAlign ? { textVAlign: extraColors.textVAlign } : {}),
+        ...(textVAlign ? { textVAlign } : {}),
         text: text,
         ...(textRuns ? { textRuns } : {}),
         color: borderColor,

@@ -20,7 +20,7 @@ import { isPdfAReadOnly } from '../../../pdf/loader.js';
 import { clearSelection, selectAllOnPage } from '../../../core/stores/selection-helpers.js';
 import { toggleFindBar } from '../../../search/find-bar.js';
 import { contextualTabsVisible } from '../../stores/ribbonStore.js';
-import { copyAnnotation, copyAnnotations, pasteAnnotations, pasteAnnotationsInPlace, duplicateAnnotation } from '../../../annotations/clipboard.js';
+import { copyAnnotation, copyAnnotations, pasteFromClipboard, pasteAnnotationsInPlace, duplicateAnnotation } from '../../../annotations/clipboard.js';
 import { flipHorizontal, flipVertical, rotateAnnotation } from '../../../annotations/z-order.js';
 import { cloneAnnotation } from '../../../annotations/factory.js';
 import { recordBulkModify } from '../../../core/undo-manager.js';
@@ -28,7 +28,7 @@ import { alignLeft } from '../../../annotations/alignment.js';
 import { explodeSelection, joinSelection, createCollection, explodeCollection } from '../../../annotations/segment-ops.js';
 import {
   handIcon, selectCommentsIcon, findIcon,
-  lineIcon, arrowIcon, drawIcon, eraserIcon, rectIcon, polylineIcon, textboxIcon, noteIcon, ellipseIcon, circleIcon, countIcon,
+  lineIcon, arrowIcon, drawIcon, eraserIcon, rectIcon, polylineIcon, polygonIcon, textboxIcon, noteIcon, ellipseIcon, circleIcon, countIcon,
   alignLeftIcon, alignTopIcon, alignBottomIcon,
   flipHIcon, flipVIcon, rotateCwIcon,
   clearAllIcon
@@ -98,12 +98,6 @@ function copySelected() {
   if (sel.length === 0) return;
   if (sel.length > 1) copyAnnotations(sel);
   else copyAnnotation(sel[0]);
-}
-
-function pasteFromClipboard() {
-  // pasteAnnotations() valt voor een enkelvoudig klembord zelf terug op
-  // pasteAnnotation() — beide aanroepen plakte elke kopie dubbel.
-  pasteAnnotations();
 }
 
 function cutSelected() {
@@ -237,6 +231,8 @@ export function DrawingGroups() {
             disabled={ro()} active={state.currentTool === 'line'} onClick={() => setTool('line')} />
           <RibbonButton size="small" id="dr-polyline" title={`${t('comment.polylineTitle')} — ${t('drawing.dimHint')}`} icon={polylineIcon}
             disabled={ro()} active={state.currentTool === 'polyline'} onClick={() => setTool('polyline')} />
+          <RibbonButton size="small" id="dr-polygon" title={t('comment.polygon')} icon={polygonIcon}
+            disabled={ro()} active={state.currentTool === 'polygon'} onClick={() => setTool('polygon')} />
           <RibbonButton size="small" id="dr-wall" title={tProperties('quantities.type.wall')} icon={wallIcon}
             disabled={ro()} active={state.currentTool === 'wall'} onClick={() => {
               // Palette walls keep their overrides; the ribbon starts with the standard wall.
@@ -453,7 +449,7 @@ export function DrawingGroups() {
         {/* CLIPBOARD */}
         <RibbonGroup label={t('drawing.clipboard')}>
           <RibbonButton id="dr-paste" title={t('drawing.paste')} icon={pasteIcon} label={t('drawing.paste')}
-            disabled={ro()} onClick={pasteFromClipboard} />
+            disabled={ro()} onClick={() => pasteFromClipboard()} />
           <RibbonButton id="dr-paste-in-place" title={t('drawing.pasteInPlace')} icon={pasteInPlaceIcon} label={t('drawing.pasteInPlace')}
             disabled={ro()} onClick={() => pasteAnnotationsInPlace()} />
           {/* Knippen / Kopiëren / Verwijderen — icon-only (issue #278);

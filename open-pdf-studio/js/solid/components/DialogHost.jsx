@@ -63,6 +63,7 @@ const FeedbackDialog = lazy(() => import('./dialogs/FeedbackDialog.jsx'));
 const AboutDialog = lazy(() => import('./dialogs/AboutDialog.jsx'));
 const WhatsNewDialog = lazy(() => import('./dialogs/WhatsNewDialog.jsx'));
 const VirusScannerDialog = lazy(() => import('./dialogs/VirusScannerDialog.jsx'));
+const RenderHelpersDialog = lazy(() => import('./dialogs/RenderHelpersDialog.jsx'));
 const ShortcutsDialog = lazy(() => import('./dialogs/ShortcutsDialog.jsx'));
 const ExtensionsDialog = lazy(() => import('./dialogs/ExtensionsDialog.jsx'));
 const HandtekeningDetailDialog = lazy(() => import('./dialogs/HandtekeningDetailDialog.jsx'));
@@ -81,6 +82,9 @@ const FlattenAllDialog = lazy(() => import('./dialogs/FlattenAllDialog.jsx'));
 const WorkspaceDialog = lazy(() => import('./dialogs/WorkspaceDialog.jsx'));
 const ToolSetImportDialog = lazy(() => import('./dialogs/ToolSetsDialogs.jsx').then((m) => ({ default: m.ToolSetImportDialog })));
 const ToolSetConfirmDialog = lazy(() => import('./dialogs/ToolSetsDialogs.jsx').then((m) => ({ default: m.ToolSetConfirmDialog })));
+const ToolSetBulkImportDialog = lazy(() => import('./dialogs/ToolSetsDialogs.jsx').then((m) => ({ default: m.ToolSetBulkImportDialog })));
+// User profile (#1358): export, import and restore of settings and tool sets.
+const ProfileDialog = lazy(() => import('./dialogs/ProfileDialog.jsx'));
 const StyleTypeEditorDialog = lazy(() => import('./dialogs/StyleTypeEditorDialog.jsx'));
 const TekeninstellingenDialog = lazy(() => import('./dialogs/TekeninstellingenDialog.jsx'));
 const SysteemtypenDialog = lazy(() => import('./dialogs/SysteemtypenDialog.jsx'));
@@ -96,6 +100,7 @@ const ScanDialog = lazy(() => import('./dialogs/ScanDialog.jsx'));
 const DocumentWorkflowsDialog = lazy(() => import('./dialogs/DocumentWorkflowsDialog.jsx'));
 const DrawingSetsDialog = lazy(() => import('./dialogs/DrawingSetsDialog.jsx'));
 const SheetLinksDialog = lazy(() => import('./dialogs/SheetLinksDialog.jsx'));
+const BatchLinksDialog = lazy(() => import('./dialogs/BatchLinksDialog.jsx'));
 const CentralReviewDialog = lazy(() => import('./dialogs/CentralReviewDialog.jsx'));
 const SharedReviewDialog = lazy(() => import('./dialogs/SharedReviewDialog.jsx'));
 const ApprovalRoutingDialog = lazy(() => import('./dialogs/ApprovalRoutingDialog.jsx'));
@@ -117,6 +122,7 @@ const DIALOG_MAP = {
   'document-workflows': DocumentWorkflowsDialog,
   'drawing-sets': DrawingSetsDialog,
   'sheet-links': SheetLinksDialog,
+  'batch-links': BatchLinksDialog,
   'shared-review': SharedReviewDialog,
   'central-review': CentralReviewDialog,
   'approval-routing': ApprovalRoutingDialog,
@@ -172,6 +178,7 @@ const DIALOG_MAP = {
   'about': AboutDialog,
   'whats-new': WhatsNewDialog,
   'virus-scanner-notice': VirusScannerDialog,
+  'render-helpers-notice': RenderHelpersDialog,
   'shortcuts': ShortcutsDialog,
   'extensions': ExtensionsDialog,
   'confirm': ConfirmDialog,
@@ -180,6 +187,8 @@ const DIALOG_MAP = {
   'host-keuze': HostKeuzeDialog,
   'tool-sets-import': ToolSetImportDialog,
   'tool-sets-confirm': ToolSetConfirmDialog,
+  'tool-sets-bulk-import': ToolSetBulkImportDialog,
+  'profile': ProfileDialog,
   'handtekening-detail': HandtekeningDetailDialog,
   'digital-sign': DigitaalOndertekenenDialog,
   'title-block-edit': TitleBlockDialog,

@@ -3935,6 +3935,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-pdf-printer"
+version = "2026.48.21"
+dependencies = [
+ "windows-sys 0.59.0",
+ "winreg",
+]
+
+[[package]]
 name = "open-pdf-render"
 version = "2026.48.21"
 dependencies = [
@@ -4038,6 +4046,7 @@ dependencies = [
  "open-pdf-cmyk",
  "open-pdf-image",
  "open-pdf-monochrome",
+ "open-pdf-printer",
  "open-pdf-render",
  "open-pdf-scan",
  "open-pdf-security",

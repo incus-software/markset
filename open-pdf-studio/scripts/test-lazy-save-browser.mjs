@@ -62,11 +62,13 @@ try {
   // observer above, otherwise a real save bypasses the gate and times out.
   await page.route(url => url.pathname === '/js/pdf/saver.js', async route => { requested(); await gate; await route.continue(); });
   await page.locator('.document-tab.active').click();
-  // Markset: the click loads weergave-tabs.js on demand and then shows the
-  // clicked tab. Wait for that module, so the click is settled (the tab was
-  // already active) before the test switches tabs; a late click handler
-  // switched back to /first.pdf on slow CI runs.
-  await page.evaluate(() => import('/js/ui/chrome/weergave-tabs.js'));
+  // The tab click is handled by a module that loads on first use. Let it
+  // finish now, while this tab is still the active one: handled later, after
+  // the switch below, the same click would bring this tab back to the front.
+  await page.evaluate(async () => {
+    await import('/js/ui/chrome/weergave-tabs.js');
+    await new Promise(resolve => setTimeout(resolve, 50));
+  });
   await page.evaluate(() => {
     window.__lazySaveTest.keys = [];
     document.addEventListener('keydown', event => {

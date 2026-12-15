@@ -25,7 +25,10 @@ import { PDFDocument, PDFString, PDFHexString, PDFName, PDFArray, PDFDict, PDFSt
 import { embedPngSnel } from './embed-png-rust.js';
 import { insluitBytes } from '../annotations/afbeelding-bron.js';
 import { bytesUitBase64 } from '../annotations/afbeelding-bron.js';
-import { kopNaarLE, koppenSleutel, koppenVan, calloutKoppenNaarBestand } from './lijnkoppen.js';
+import { kopNaarLE, koppenSleutel, koppenVan, calloutKoppenNaarBestand, leiderKoppen, leiderKoppenNaarBestand } from './lijnkoppen.js';
+import { tekstvakRotate, daKleuren, apSom, TEKSTVAK_RANDSLEUTEL } from './tekstvak-interop.js';
+import { werkOudTekstvakBij } from './saver/tekstvak-bijwerken.js';
+import { werkOudeGedraaideVormBij } from './saver/gedraaide-vorm-bijwerken.js';
 import { writeVectorStampAppearance } from '../../markset/stamp-vector.js'; // Markset
 import { writeVectorParametricAppearance, embedSmartImages, frozenForSave, smartSubject } from '../../markset/smart/index.js'; // Markset
 import { smartParamsForSave } from '../../markset/smart/assets.js'; // Markset
@@ -38,7 +41,7 @@ import { maakOpslagAnnulering, isOpslagGeannuleerd, GEEN_ANNULERING } from './sa
 import { bereidIncrementeelVoor, bouwIncrementeleUpdate, vereistVolledigeHerschrijving, herstelOngewijzigdeOutline } from './saver/incrementeel.js';
 import { schrijfDocumentgegevens } from './saver/documentgegevens-opslaan.js';
 import { schrijfHatchMeta } from './saver/hatch-meta.js';
-import { randBinnenRect, rectRondHartlijn } from './vorm-rand-inzet.js';
+import { randBinnenRect, rectRondHartlijn, isGedraaideVorm, gedraaideVormRect } from './vorm-rand-inzet.js';
 import { schrijfWandJoinMeta } from './saver/wand-join-meta.js';
 import { schrijfPlattegrondMeta } from './saver/plattegrond-meta.js';
 import { schrijfSchalenInPdf } from './schaal-in-pdf.js';
@@ -76,6 +79,7 @@ import { eigenVulDekking, normaliseerVulkleur } from '../annotations/vul-dekking
 import { saveTextEditsToPages } from './saver/text-edits.js';
 import { isOntbrekendeGlyfenFout, tekensVoorMelding } from '../text/glyf-dekking.js';
 import { tekstOngewijzigd, werkVeldWeergavenBij } from './saver/veld-lettertype.js';
+import { zetOpgemaaktTekstveld, rondOpgemaakteVeldenAf } from './saver/veld-opmaak.js';
 import { hostFoutMelding } from '../core/host-brug.js';
 import { runsToText, dsMargeUitInzet, verticaleVerschuiving } from '../annotations/rendering/textbox-layout.js';
 import { saveWatermarksToPages } from './saver/watermarks.js';
@@ -269,6 +273,7 @@ function schrijfFormulierWaarden(pdfDocLib, activeDoc, { weigerOntbrekend = fals
   const storage = getAnnotationStorage(activeDoc);
   const fieldNameMap = getAnnotIdToFieldName(activeDoc);
   let gezet = 0;
+  const opgemaakt = [];
   if (storage && storage.size > 0 && fieldNameMap.size > 0) {
     try {
       const form = pdfDocLib.getForm();
@@ -281,7 +286,9 @@ function schrijfFormulierWaarden(pdfDocLib, activeDoc, { weigerOntbrekend = fals
           if (field instanceof PDFTextField) {
             // Een ongewijzigde waarde houdt zijn bestaande weergave (#1154).
             const tekst = storedValue.value != null ? String(storedValue.value) : '';
-            if (!tekstOngewijzigd(field, tekst)) field.setText(tekst);
+            // Getalopmaak (#1442): de weergave toont de opgemaakte tekst, de waarde blijft het getal.
+            if (zetOpgemaaktTekstveld(field, tekst, opgemaakt)) { /* afgehandeld */ }
+            else if (!tekstOngewijzigd(field, tekst)) field.setText(tekst);
           } else if (field instanceof PDFCheckBox) {
             storedValue.value ? field.check() : field.uncheck();
           } else if (field instanceof PDFDropdown) {
@@ -305,6 +312,7 @@ function schrijfFormulierWaarden(pdfDocLib, activeDoc, { weigerOntbrekend = fals
   // De nieuwe weergaven in het lettertype van het veld zelf (#1154); wat
   // daarna nog een weergave nodig heeft, maakt pdf-lib bij het opslaan.
   if (gezet > 0) werkVeldWeergavenBij(pdfDocLib, { weigerOntbrekend });
+  if (opgemaakt.length > 0) rondOpgemaakteVeldenAf(pdfDocLib, opgemaakt);
   return gezet;
 }
 
@@ -738,8 +746,17 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
           annotsArray.push(bronPlan.ref, ...bronPlan.houd);
           refById.set(annRaw.id, bronPlan.ref);
           ouderDicts.set(annRaw.id, bronPlan.dict);
+          // A text box of an earlier version gets the keys other editors
+          // read; its appearance stays (saver/tekstvak-bijwerken.js). The
+          // dictionary then has a new fingerprint. Not in an incremental
+          // save: that adds only what the user changed, and a signed file
+          // may not allow a change to an annotation at all.
+          // A rotated shape of an earlier version gets room for its border in
+          // the /BBox of its appearance (saver/gedraaide-vorm-bijwerken.js).
+          const bijgewerkt = !incrementeelPlan && (werkOudTekstvakBij(context, bronPlan.dict, pageRot)
+            || werkOudeGedraaideVormBij(context, bronPlan.dict));
           geschreven.push({
-            ann: annRaw, dict: bronPlan.dict, dfp: bronPlan.dfp, velden: bronPlan.velden, anker: ankerVan(kaalModel(annRaw)),
+            ann: annRaw, dict: bronPlan.dict, dfp: bijgewerkt ? undefined : bronPlan.dfp, velden: bronPlan.velden, anker: ankerVan(kaalModel(annRaw)),
             mee: {
               status: (bronPlan.status || []).map((r) => context.lookup(r)),
               antwoorden: (bronPlan.antwoorden || []).map((r) => context.lookup(r)),
@@ -841,21 +858,14 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             let bx2 = convertX(ann.x + ann.width);
             let by2 = convertY(ann.y);
 
-            // Expand Rect to axis-aligned bounding box of rotated shape
+            // Gedraaid: /Rect is de omhullende van de gedraaide vorm MET de
+            // halve rand rondom, net als de /BBox van de appearance
+            // (vorm-rand-inzet.js, #1330).
+            // Een markering voor weglakken heeft geen appearance: zonder marge.
             if (ann.rotation) {
-              const rad = ann.rotation * Math.PI / 180;
-              const cos = Math.abs(Math.cos(rad));
-              const sin = Math.abs(Math.sin(rad));
-              const pw = Math.abs(bx2 - bx1);
-              const ph = Math.abs(by2 - by1);
-              const newW = pw * cos + ph * sin;
-              const newH = pw * sin + ph * cos;
-              const cx = (bx1 + bx2) / 2;
-              const cy = (by1 + by2) / 2;
-              bx1 = cx - newW / 2;
-              bx2 = cx + newW / 2;
-              by1 = cy - newH / 2;
-              by2 = cy + newH / 2;
+              [bx1, by1, bx2, by2] = gedraaideVormRect({
+                cx: (bx1 + bx2) / 2, cy: (by1 + by2) / 2, w: bx2 - bx1, h: by2 - by1,
+              }, ann.rotation, isGedraaideVorm(ann) && !randSleutelZonderRand(ann) ? borderWidth / 2 : 0);
             }
 
             // Stroke color
@@ -998,21 +1008,11 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             let ccx2 = convertX(ann.x + ann.width);
             let ccy2 = convertY(ann.y);
 
-            // Expand Rect to axis-aligned bounding box of rotated ellipse
+            // Gedraaid: de omhullende met de halve rand, zie de rechthoek.
             if (ann.rotation) {
-              const rad = ann.rotation * Math.PI / 180;
-              const cos = Math.abs(Math.cos(rad));
-              const sin = Math.abs(Math.sin(rad));
-              const pw = Math.abs(ccx2 - ccx1);
-              const ph = Math.abs(ccy2 - ccy1);
-              const newW = pw * cos + ph * sin;
-              const newH = pw * sin + ph * cos;
-              const cmx = (ccx1 + ccx2) / 2;
-              const cmy = (ccy1 + ccy2) / 2;
-              ccx1 = cmx - newW / 2;
-              ccx2 = cmx + newW / 2;
-              ccy1 = cmy - newH / 2;
-              ccy2 = cmy + newH / 2;
+              [ccx1, ccy1, ccx2, ccy2] = gedraaideVormRect({
+                cx: (ccx1 + ccx2) / 2, cy: (ccy1 + ccy2) / 2, w: ccx2 - ccx1, h: ccy2 - ccy1,
+              }, ann.rotation, isGedraaideVorm(ann) && !randSleutelZonderRand(ann) ? borderWidth / 2 : 0);
             }
 
             const strokeColorArr = ann.strokeColor ? hexToColorArray(ann.strokeColor) : colorArr;
@@ -1440,7 +1440,11 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const polygonDict = {
               Type: 'Annot',
               Subtype: 'Polygon',
-              Rect: [polyMinX - borderWidth, polyMinY - borderWidth, polyMaxX + borderWidth, polyMaxY + borderWidth],
+              // Met de verstekpunten van scherpe hoeken (#1330): de appearance
+              // wordt op /Rect geknipt, zoals bij de polylijn.
+              Rect: polyVertices.length >= 4
+                ? polylijnOmhullende(polyVertices, borderWidth, { gesloten: true })
+                : [polyMinX - borderWidth, polyMinY - borderWidth, polyMaxX + borderWidth, polyMaxY + borderWidth],
               Vertices: polyVertices,
               C: polyStrokeColor,
               CA: opacity,
@@ -1659,16 +1663,24 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const pdfFontName = defaultFont?.naam || mapFontToPdfName(ann.fontFamily, ann.fontBold, ann.fontItalic);
             // Als PDF-naam ('(' -> #28): /DA is een literal string zonder
             // escapes en een haakje uit een fontnaam sloot hem te vroeg (#555).
-            // De randkleur als lijnkleur (RG) erbij (#1333): daar leest een ander
-            // programma de rand van een FreeText. Zonder tekende het de rand
-            // zwart zodra het de annotatie na een bewerking opnieuw opbouwde.
-            const daRand = (ann.strokeColor && ann.strokeColor !== 'none' && ann.strokeColor !== 'transparent')
-              ? `${hexToColorArray(ann.strokeColor).join(' ')} RG ` : '';
-            const da = `${daRand}${textColorArr[0]} ${textColorArr[1]} ${textColorArr[2]} rg ${PDFName.of(pdfFontName)} ${fontSize} Tf`;
+            // De kleur in /DA is bij een FreeText de kleur van de rand en van de
+            // aanhaallijn (#1333): daar leest een ander programma hem zodra het
+            // de annotatie na een bewerking opnieuw opbouwt. De tekstkleur staat
+            // in /DS. Stond de tekstkleur hier, dan kreeg de rand daar de kleur
+            // van de tekst. Zonder rand en zonder aanhaallijn blijft het de
+            // tekstkleur. Zie tekstvak-interop.js.
+            const daMetRand = ann.strokeColor && ann.strokeColor !== 'none' && ann.strokeColor !== 'transparent';
+            const daLijn = daMetRand ? hexToColorArray(ann.strokeColor)
+              : (ann.type === 'callout' && ann.arrowX !== undefined) ? hexToColorArray(colorWithoutStroke(ann)) : null;
+            const da = `${daKleuren(daLijn, textColorArr)} ${PDFName.of(pdfFontName)} ${fontSize} Tf`;
 
             // FreeText color mapping (must match loader):
             //   C entry  = fill/background color (annot.color in pdf.js)
-            //   IC entry = stroke/border color (extraColors.ic in loader)
+            //   DA       = stroke/border color, for other editors (above)
+            //   OPS_BorderColor = stroke/border color once more, the app's own
+            //              key (extraColors.ic in loader). Not /IC: that is the
+            //              interior colour of a line or shape, and a program
+            //              that applies it to a FreeText fills the box with it.
             const ftStrokeColorArr = (ann.strokeColor && ann.strokeColor !== 'none' && ann.strokeColor !== 'transparent')
               ? hexToColorArray(ann.strokeColor) : [0, 0, 0];
             // 'transparent' = NO fill (same as 'none'/null). Without this guard
@@ -1688,7 +1700,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             // Een eigen binnenmarge (uit /DS van een ander programma) gaat
             // mee terug; zonder die opgave is de marge de randdikte.
             const dsMargin = ann.textPadding != null ? `margin:${dsMargeUitInzet(ann.textPadding, ann.lineWidth)}pt;` : '';
-            const dsStr = `font-family:${dsFontFamily};font-size:${fontSize}pt;color:${textColorCss};${dsFontWeight}${dsFontStyle}${dsTextDecoration}${dsLineHeight}${dsMargin}`;
+            // De uitlijning ook hier: sommige programma's lezen hem uit /DS
+            // en niet uit /Q.
+            const dsTextAlign = (ann.textAlign === 'center' || ann.textAlign === 'right') ? `text-align:${ann.textAlign};` : '';
+            const dsStr = `font-family:${dsFontFamily};font-size:${fontSize}pt;color:${textColorCss};${dsFontWeight}${dsFontStyle}${dsTextDecoration}${dsLineHeight}${dsMargin}${dsTextAlign}`;
 
             const annDictObj = {
               Type: 'Annot',
@@ -1723,8 +1738,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const ftBorderWidth = ann.lineWidth !== undefined ? ann.lineWidth : 1;
             annDictObj.BS = buildBorderStyle(context, ftBorderWidth, ann.borderStyle);
 
-            // Stroke/border color in IC
-            annDictObj.IC = ftStrokeColorArr;
+            // Stroke/border color in the app's own key (see the mapping above)
+            annDictObj[TEKSTVAK_RANDSLEUTEL] = ftStrokeColorArr;
 
             // Wolkrand-effect (/BE { /S /C /I intensiteit }) roundtrippen zodat
             // de ballon ook na opslaan+heropenen (en in externe viewers)
@@ -1769,8 +1784,8 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             }
 
             // Rotation is baked into the appearance stream for EVERY angle (see
-            // below), so we do NOT set the standard /Rotation key — that would make
-            // spec-compliant viewers rotate the already-rotated AP a second time.
+            // below), so we do NOT set the /Rotation key — that would make
+            // viewers that honour it rotate the already-rotated AP a second time.
             // The exact angle round-trips via our private /OPS_Rotation key, which
             // is ALWAYS written (including 0) after annotDict is built: on pages
             // with /Rotate the AP content carries a page-compensation transform,
@@ -1778,6 +1793,13 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             // misread that compensation as annotation rotation.
 
             annotDict = context.obj(annDictObj);
+
+            // /Rotate: the direction of the text for an editor that rebuilds
+            // the appearance. Without it the text of a box on a page with
+            // /Rotate 90 or 270, or of a box turned a quarter, came out a
+            // quarter turn off there. See tekstvak-interop.js.
+            const ftRotate = tekstvakRotate(pageRot, ftRotation);
+            if (ftRotate) annotDict.set(PDFName.of('Rotate'), context.obj(ftRotate));
 
             // Typemachine-tekst: /IT terug, anders breekt hij na heropenen
             // weer af (zie de lader en saver/typemachine.js).
@@ -2064,6 +2086,9 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               const ftApRef = context.register(ftApStream);
               const ftApDict = context.obj({ N: ftApRef });
               annotDict.set(PDFName.of('AP'), ftApDict);
+              // Checksum of this appearance: the keys of the app below describe
+              // it, and no longer count once another editor has rebuilt it.
+              annotDict.set(PDFName.of('OPS_APSum'), context.obj(apSom(ftStreamContent)));
 
               // Store the exact VISUAL angle for our loader to recover.
               // ALWAYS written — including 0: on /Rotate'd pages the AP
@@ -3570,6 +3595,10 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
                 vorm: bronPlan.vorm, verschuiving: pdfSchuif, metaSleutels: bronPlan.metaSleutels,
                 apErbij: bronPlan.apErbij, gewijzigd: bronPlan.gewijzigd.length > 0,
               });
+              // A text box of an earlier version: see the unchanged case above.
+              werkOudTekstvakBij(context, annotDict, pageRot);
+              // A rotated shape of an earlier version: likewise.
+              if (!incrementeelPlan) werkOudeGedraaideVormBij(context, annotDict);
               vasteDicts.add(annotDict);
             } else {
               // Herschreven: wat nooit verandert (aanmaakdatum, popup) blijft.
@@ -3626,11 +3655,18 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
             const kPdf = [convertX(leader.kneeX), convertY(leader.kneeY)];
             const tPdf = [convertX(leader.tipX), convertY(leader.tipY)];
             const verts = [aPdf[0], aPdf[1], kPdf[0], kPdf[1], tPdf[0], tPdf[1]];
-            const eindStijl = leader.endStyle === 'circle' ? 'circle' : 'arrow';
+            // The line endings of the box (#1349), as the screen draws them
+            // (leiderKoppen). A box without endings of its own keeps the
+            // appearance of before: a filled closed head of 7, or the round
+            // end of a file of before.
+            const ldrKoppen = leiderKoppen(ann, leader);
+            const ldrStandaard = !ldrKoppen.oudRondje && ldrKoppen.startHead === 'none' && ldrKoppen.endHead === 'closed'
+              && ldrKoppen.headSize === 7 && !ldrKoppen.hol;
+            const ldrApKoppen = ldrKoppen.oudRondje || ldrStandaard ? null : ldrKoppen;
+            const eindStijl = ldrKoppen.oudRondje ? 'circle' : 'arrow';
             // Met de kop erin: de appearance wordt op de Rect geknipt.
-            const ldrRect = leiderOmhullende([aPdf, kPdf, tPdf], _lwLdr, eindStijl);
-            // Het scherm tekent een gevulde (gesloten) pijlkop.
-            const endStyle = eindStijl === 'circle' ? 'Circle' : 'ClosedArrow';
+            const ldrRect = leiderOmhullende([aPdf, kPdf, tPdf], _lwLdr, eindStijl, ldrApKoppen);
+            const ldrLe = leiderKoppenNaarBestand(ann, leader);
             const ldrDict = context.obj({
               Type: 'Annot',
               Subtype: 'PolyLine',
@@ -3645,7 +3681,13 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               OPS_LeaderId: pdfTextString(leader.id || ''),
               ...(leader.anchorNode && { OPS_LeaderAnchor: pdfTextString(leader.anchorNode) }),
             });
-            ldrDict.set(PDFName.of('LE'), context.obj([PDFName.of('None'), PDFName.of(endStyle)]));
+            ldrDict.set(PDFName.of('LE'), context.obj(ldrLe.le.map((naam) => PDFName.of(naam))));
+            // The endings of the box's own, for the loader: /LE cannot name
+            // every head, and the head size has no standard key.
+            if (ldrLe.sleutel) {
+              ldrDict.set(PDFName.of('OPS_LineHeads'), pdfTextString(ldrLe.sleutel));
+              ldrDict.set(PDFName.of('OPS_HeadSize'), context.obj(ldrLe.kopgrootte));
+            }
             ldrDict.set(PDFName.of('IRT'), parentAnnotRef);
             ldrDict.set(PDFName.of('BS'), buildBorderStyle(context, _lwLdr, ann.borderStyle));
             // Andere lezers tekenen een /PolyLine niet zelf (#512).
@@ -3653,7 +3695,7 @@ async function _savePDFNu(saveAsPath, activeDoc, { alleenAnnotaties = false, mom
               points: [aBest, { x: leader.kneeX, y: leader.kneeY }, { x: leader.tipX, y: leader.tipY }],
               X: convertX, Y: convertY,
               strokeColorHex: ann.strokeColor && hasStroke(ann.strokeColor) ? ann.strokeColor : (ann.color || '#000000'),
-              lineWidth: _lwLdr, eindStijl,
+              lineWidth: _lwLdr, eindStijl, koppen: ldrApKoppen,
             }), ldrRect);
             zetDoorzichtigheidInAp(context, ldrDict, ann.opacity !== undefined ? ann.opacity : 1, { alsGroep: true, blendMode: ann.blendMode });
             // Een aanhaallijn hoort bij de laag van haar tekstvak (#468).

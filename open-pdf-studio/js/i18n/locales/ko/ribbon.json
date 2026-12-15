@@ -184,7 +184,12 @@
     "fileAttachment": "파일 첨부",
     "fileAttachmentTitle": "파일 첨부: 페이지를 클릭하고 파일을 선택하세요",
     "link": "Link",
-    "linkTitle": "Insert a hyperlink: select text first, or drag a rectangle on the page"
+    "linkTitle": "Insert a hyperlink: select text first, or drag a rectangle on the page",
+    "fontSize": "Size",
+    "fontSizeHint": "Font size of a text box or callout: select one, or choose the Text Box or Callout tool",
+    "linkMore": "More link options",
+    "batchLinks": "Batch links...",
+    "batchLinksTitle": "Create many links at once: find sheet numbers or other terms on all pages and link them to their pages"
   },
   "view": {
     "pageDisplay": "페이지 표시",
@@ -375,6 +380,17 @@
     },
     "truncated": "차이가 너무 많습니다. 정렬 또는 감도를 확인하세요.",
     "selectForClouds": "새 문서의 구름 표시용으로 선택",
+    "overlayExport": {
+      "button": "Save overlay as PDF",
+      "hint": "A new PDF of the overlay as it is set up here",
+      "needOverlay": "Choose Overlay or Split line to save the overlay",
+      "current": "Current page…",
+      "all": "All compared pages ({{count}})…",
+      "saved": "Overlay saved",
+      "savedImages": "Overlay saved as page images",
+      "failed": "The overlay could not be saved",
+      "fileSuffix": "overlay"
+    },
     "report": {
       "button": "보고서",
       "csv": "변경 목록 내보내기 (CSV)…",
@@ -391,6 +407,7 @@
       "sourcePixel": "도면",
       "sourceText": "텍스트",
       "cloudSubject": "비교",
+      "charsMissing": "Some characters could not be shown in this report. The CSV report has the full text.",
       "before": "이전",
       "after": "이후",
       "col": {
@@ -568,7 +585,11 @@
     "layer": "레이어",
     "symbolTypeGroup": "기호 유형",
     "editType": "유형 편집",
-    "editTypeHint": "이 기호 유형의 선 편집"
+    "editTypeHint": "이 기호 유형의 선 편집",
+    "noFill": "No fill",
+    "noBorder": "No border",
+    "fontSizeLabel": "Size:",
+    "fontSizeHint": "Font size in points ({{mm}} mm on paper)"
   },
   "arrange": {
     "alignment": "맞춤",
@@ -765,13 +786,19 @@
     "spotCoordDone": "좌표 표기: 다른 점을 클릭하여 새 레이블을 추가하거나 Esc 키를 누르세요",
     "wallDoor": "Door in wall",
     "wallWindow": "Window in wall",
-    "wallOpeningHint": "Width {{width}}: click a wall to place the opening; a door swings to the side you click. Type another width and press Enter to change it",
-    "wallOpeningBadWidth": "Not a width: {{text}}",
-    "wallOpeningNoWall": "Click on a wall to place the opening",
+    "wallOpeningHint": "Width {{width}}: click on an existing wall. Other width: type it (e.g. {{example}}, bare number = mm) + Enter",
+    "wallOpeningHintImperial": "Width {{width}}: click on an existing wall. Other width: type it (e.g. {{example}}, bare number = inches) + Enter",
+    "wallOpeningTyped": "Width: {{width}}",
+    "wallOpeningPointerDoor": "Width {{width}}: click on a wall; the door swings to the side you click",
+    "wallOpeningPointerWindow": "Width {{width}}: click on a wall",
+    "wallOpeningBadWidth": "Not a width: {{text}}. Type e.g. {{example}} and press Enter",
+    "wallOpeningNoWall": "No wall here. Click on a wall, or draw one first: {{wallTool}} tool on the {{tab}} tab",
+    "wallOpeningNoWalls": "This page has no walls yet. Draw one first: {{wallTool}} tool on the {{tab}} tab",
     "wallOpeningOverlap": "Not placed: the opening would overlap another opening in this wall",
-    "wallOpeningNoFit": "Not placed: the opening does not fit in this wall",
+    "wallOpeningNoFit": "Not placed: an opening of {{width}} does not fit in this wall",
+    "wallOpeningNoFitNoScale": "Not placed: {{width}} does not fit in this wall. No scale set: use {{calibrate}} on the {{tab}} tab",
     "wallOpeningLayered": "Not placed: this wall is one layer of a layered wall",
-    "wallOpeningNoScale": "Set a measurement scale on this page first",
+    "wallOpeningNoScale": "This page has no measurement scale. Set it first: {{calibrate}} on the {{tab}} tab",
     "originHint": "원점: (0, 0)이 될 지점을 클릭하세요",
     "stretch": "신축",
     "enlarge": "확대",

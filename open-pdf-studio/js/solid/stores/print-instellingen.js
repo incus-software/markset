@@ -6,6 +6,11 @@
 // openen zet de dialoog ze terug. Opgeslagen waarden worden gecontroleerd:
 // een onbekende of kapotte waarde valt terug op de standaard, zodat een oud
 // of met de hand bewerkt voorkeurenbestand de dialoog nooit kan breken.
+//
+// Twee keuzes horen bij één printactie en worden niet onthouden (#1360,
+// PRINT_EENMALIG): het aantal exemplaren en het paginabereik. Wie vorige
+// keer vijf exemplaren of alleen pagina 3 afdrukte, wil dat de volgende keer
+// niet ongemerkt weer doen.
 
 import { isPdfDoel } from '../../pdf/print-doel.js';
 import {
@@ -42,6 +47,11 @@ export const PRINT_STANDAARD = Object.freeze({
   posterCutMarks: true,
   posterLabels: true,
   posterOnlyLarge: true,
+  // Schaal van het verdelen over vellen (#1409): een vast percentage
+  // ('scale') of passend op posterFitCols × posterFitRows vellen ('sheets').
+  posterFit: 'scale',
+  posterFitCols: 2,
+  posterFitRows: 2,
   // Folder (#607): kopieën van dezelfde pagina per vel, met snijtekens.
   flyerCount: '4',
   flyerCutMarks: true,
@@ -68,9 +78,17 @@ export const PRINT_KEUZES = Object.freeze({
   sheetOrder: ['horizontal', 'horizontal-reversed', 'vertical', 'vertical-reversed'],
   bookletBinding: [...BOEKJE_BINDINGEN],
   bookletSides: [...BOEKJE_KANTEN],
+  posterFit: ['scale', 'sheets'],
 });
 
 const KEUZES = PRINT_KEUZES;
+
+/**
+ * Keuzes die elke keer dat de printdialoog opent weer op de standaard staan
+ * (#1360): één exemplaar en alle pagina's. De dialoog bewaart ze niet, en een
+ * waarde uit een ouder voorkeurenbestand telt niet meer mee.
+ */
+export const PRINT_EENMALIG = Object.freeze(['copies', 'range', 'customPages']);
 
 /**
  * Tekent de afdruk de markeringen (annotatielaag)? "Afdrukken: Document"
@@ -102,22 +120,23 @@ export function herstelPrintInstellingen(opgeslagen) {
   const o = opgeslagen && typeof opgeslagen === 'object' ? opgeslagen : {};
   const s = { ...PRINT_STANDAARD };
   if (typeof o.printer === 'string') s.printer = o.printer;
-  if (o.copies !== undefined) s.copies = geheelGetal(o.copies, 1, 999, PRINT_STANDAARD.copies);
   if (o.zoom !== undefined) s.zoom = geheelGetal(o.zoom, 10, 400, PRINT_STANDAARD.zoom);
   if (o.sheetCols !== undefined) s.sheetCols = geheelGetal(o.sheetCols, 1, 10, PRINT_STANDAARD.sheetCols);
   if (o.sheetRows !== undefined) s.sheetRows = geheelGetal(o.sheetRows, 1, 10, PRINT_STANDAARD.sheetRows);
   if (o.posterScale !== undefined) s.posterScale = geheelGetal(o.posterScale, 10, 400, PRINT_STANDAARD.posterScale);
+  if (o.posterFitCols !== undefined) s.posterFitCols = geheelGetal(o.posterFitCols, 1, 10, PRINT_STANDAARD.posterFitCols);
+  if (o.posterFitRows !== undefined) s.posterFitRows = geheelGetal(o.posterFitRows, 1, 10, PRINT_STANDAARD.posterFitRows);
   if (o.posterOverlap !== undefined) {
     const n = Number(o.posterOverlap);
     if (Number.isFinite(n)) s.posterOverlap = Math.min(50, Math.max(0, Math.round(n * 10) / 10));
   }
-  if (typeof o.customPages === 'string') s.customPages = o.customPages;
   if (KATERN_KEUZES.includes(o.bookletSheets)) s.bookletSheets = o.bookletSheets;
   if (o.bookletCreep !== undefined) s.bookletCreep = geldigeKruip(o.bookletCreep);
   for (const sleutel of SCHAKELAARS) {
     if (typeof o[sleutel] === 'boolean') s[sleutel] = o[sleutel];
   }
   for (const [sleutel, toegestaan] of Object.entries(KEUZES)) {
+    if (PRINT_EENMALIG.includes(sleutel)) continue;
     const waarde = typeof o[sleutel] === 'number' ? String(o[sleutel]) : o[sleutel];
     if (toegestaan.includes(waarde)) s[sleutel] = waarde;
   }

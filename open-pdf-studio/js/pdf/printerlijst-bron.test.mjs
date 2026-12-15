@@ -126,10 +126,14 @@ test('Linux: get_printers vraagt CUPS via IPP, met lpstat als terugval', () => {
   assert.match(zonderCommentaar(functie(unix, 'lijst_printers')), /lijst_volgorde\(macos, programma_aanwezig\("lpstat"\)\)/);
 });
 
-test('macOS: printerlijst en printopdracht ongewijzigd via lpstat en lp', () => {
+test('macOS: printerlijst via lpstat, printopdracht ongewijzigd via lp', () => {
+  // De lijst staat in print_macos.rs (#1356); get_printers start zelf niets
+  // en vraagt op een blokkerende thread, zoals op Windows en Linux.
   const lijst = cfgBlok(zonderCommentaar(functie(lib, 'get_printers')), 'target_os = "macos"');
-  assert.deepEqual([...lijst.matchAll(/Command::new\("([^"]+)"\)/g)].map((m) => m[1]), ['lpstat', 'lpstat']);
+  assert.doesNotMatch(lijst, /Command::new/, 'geen eigen proces meer in get_printers');
+  assert.match(lijst, /tauri::async_runtime::spawn_blocking\(print_macos::lijst_printers\)/);
   assert.doesNotMatch(lijst, /print_unix|cups_ipp/);
+  assert.match(lib, /#\[cfg\(any\(target_os = "macos", test\)\)\]\s*pub mod print_macos;/);
   const print = cfgBlok(zonderCommentaar(functie(lib, 'print_pdf')), 'target_os = "macos"');
   assert.deepEqual([...print.matchAll(/Command::new\("([^"]+)"\)/g)].map((m) => m[1]), ['lp']);
   assert.match(print, /print_instelling::lp_opties\(orientatie, papier, plaatsing\)/);
@@ -137,6 +141,66 @@ test('macOS: printerlijst en printopdracht ongewijzigd via lpstat en lp', () => 
   // De IPP-modules worden op macOS niet eens gebouwd.
   assert.match(lib, /#\[cfg\(any\(target_os = "linux", test\)\)\]\s*pub mod cups_ipp;/);
   assert.match(lib, /#\[cfg\(any\(target_os = "linux", test\)\)\]\s*pub mod print_unix;/);
+});
+
+test('macOS (#1356): de printerlijst hangt niet af van de systeemtaal', () => {
+  // Op een Duitse Mac schrijft `lpstat -p` "Drucker NAME ist inaktiv. ...":
+  // wie alleen regels met "printer NAME" leest, vindt dan geen enkele printer.
+  // De regels zelf worden in Rust getest (print_macos.rs, met Engelse en
+  // vertaalde uitvoer); hier staat vast dat de bron ze ook toepast.
+  const bron = lees('print_macos.rs');
+  assert.ok(bron, 'print_macos.rs bestaat');
+  const code = zonderCommentaar(bron.slice(0, bron.indexOf('#[cfg(test)]')));
+  // Alleen lpstat, op zijn vaste plek (een app uit de Finder heeft een kort
+  // PATH), en anders op naam. Er wordt alleen gelezen: geen lp, lpadmin of
+  // een ander programma.
+  assert.deepEqual([...code.matchAll(/Command::new\((\w+)\(\)\)/g)].map((m) => m[1]), ['lpstat_pad']);
+  assert.equal((code.match(/Command::new\(/g) || []).length, 1, 'één plek die een proces start');
+  const pad = functie(code, 'lpstat_pad');
+  assert.match(pad, /Path::new\("\/usr\/bin\/lpstat"\)/);
+  assert.match(pad, /PathBuf::from\("lpstat"\)/);
+  assert.doesNotMatch(code, /lpadmin|cupsenable|cupsdisable|lprm|cancel|"lp"/);
+  // Om Engels gevraagd: CUPS op macOS kijkt alleen naar LANG als SOFTWARE er
+  // ook is; elders beslissen LC_MESSAGES, LC_ALL en LANG. Met UTF-8, zodat
+  // een naam met een accent heel blijft.
+  const start = functie(code, 'lpstat');
+  assert.ok(start.includes('.env("SOFTWARE", "CUPS")'), 'SOFTWARE');
+  for (const naam of ['LANG', 'LC_ALL', 'LC_MESSAGES']) {
+    assert.ok(start.includes(`.env("${naam}", ENGELS)`), naam);
+  }
+  assert.match(code, /const ENGELS: &str = "en_US\.UTF-8";/);
+  // De drie vragen: de wachtrijen, de kale namen als het antwoord toch niet
+  // Engels is, en de standaardprinter. De kale namen alleen als het nodig is.
+  const lijst = functie(code, 'lijst_printers');
+  assert.deepEqual([...lijst.matchAll(/lpstat\(&\["(-\w)"\]\)/g)].map((m) => m[1]), ['-p', '-e', '-d']);
+  assert.match(lijst, /if engelse_wachtrijen\(&p_uitvoer\)\.is_empty\(\) && !p_uitvoer\.trim\(\)\.is_empty\(\) \{\s*match lpstat\(&\["-e"\]\)/);
+  assert.match(lijst, /kies_wachtrijen\(&p_uitvoer, e_uitvoer\.as_deref\(\)\)/);
+  // Eerst Engels, dan de kale namen die het antwoord noemt, anders het tweede woord.
+  const kies = functie(code, 'kies_wachtrijen');
+  assert.match(kies, /engelse_wachtrijen\(p_uitvoer\)/);
+  assert.match(kies, /bestemmingen\(e_uitvoer\.unwrap_or\(""\)\)[\s\S]*noemt\(p_uitvoer, naam\)/);
+  assert.match(kies, /if !genoemd\.is_empty\(\) \{\s*return genoemd;\s*\}\s*vertaalde_wachtrijen\(p_uitvoer\)/);
+  // Wel printers, geen leesbare naam: een melding in plaats van een lege
+  // lijst die op een systeem zonder printers lijkt.
+  assert.match(lijst, /if wachtrijen\.is_empty\(\) \{\s*if let Some\(regel\) = onleesbare_regel\(&p_uitvoer\) \{\s*return Err\(/);
+  // De vorm die de printdialoog leest, gelijk aan Windows.
+  const json = functie(code, 'printers_json');
+  for (const veld of ['Name', 'DriverName', 'PortName', 'Default', 'PrinterStatus']) {
+    assert.ok(json.includes(`\\"${veld}\\"`), veld);
+  }
+  // De tests met Engelse en vertaalde uitvoer staan erbij.
+  const tests = bron.slice(bron.indexOf('#[cfg(test)]'));
+  for (const naam of [
+    'english_answer_gives_names_and_stopped_queues',
+    'translated_answer_has_no_english_lines',
+    'translated_answer_takes_the_names_from_the_bare_list',
+    'a_printer_that_is_only_on_the_network_is_not_listed',
+    'without_the_bare_list_the_second_word_is_the_name',
+    'lines_without_a_readable_name_are_reported',
+    'default_queue_in_english_and_translated',
+  ]) {
+    assert.ok(tests.includes(`fn ${naam}()`), naam);
+  }
 });
 
 test('buiten Windows: geen virtuele printer', () => {
@@ -157,17 +221,19 @@ test('virtuele printer: dezelfde namen en hetzelfde spoolbestand als installeren
   assert.match(opvang, /vp_spool_dir\(\)/);
   assert.match(opvang, /\.join\("latest\.pdf"\)/);
   assert.match(zonderCommentaar(functie(lib, 'virtual_printer_enable_catch')), /vp_spool_dir\(\)[^]*\.join\("latest\.pdf"\)/);
-  const formulieren = lees('print_formulieren.rs');
-  assert.match(formulieren, /pub const PRINTERNAAM: &str = "Open PDF Printer";/);
-  assert.match(formulieren, /pub const OUDE_PRINTERNAAM: &str = "Open PDF Studio";/);
+  // De namen staan in de crate open-pdf-printer; print_formulieren geeft ze door.
+  assert.match(lees('print_formulieren.rs'), /pub use open_pdf_printer::\{[^}]*\bOUDE_PRINTERNAAM\b[^}]*\bPRINTERNAAM\b/);
+  const printer = readFileSync(new URL('../../../open-pdf-printer/src/lib.rs', SRC), 'utf8');
+  assert.match(printer, /pub const PRINTERNAAM: &str = "Open PDF Printer";/);
+  assert.match(printer, /pub const OUDE_PRINTERNAAM: &str = "Open PDF Studio";/);
 });
 
 test('PowerShell start alleen nog na een klik van de gebruiker', () => {
-  // Installeren, verwijderen en de opvang aanzetten blijven op PowerShell:
-  // die lopen pas na een klik in Voorkeuren. (De meting in pdf_lezen.rs, een
+  // Alleen de opvang aanzetten blijft op PowerShell: dat loopt pas na een klik
+  // in Voorkeuren. Installeren en verwijderen doet het programma zelf, met
+  // beheerdersrechten (crate open-pdf-printer). (De meting in pdf_lezen.rs, een
   // test die alleen met --ignored draait, staat in de crate open-pdf-signatures.)
   const toegestaan = [
-    'lib.rs run_elevated_ps_script',
     'lib.rs virtual_printer_enable_catch',
   ];
   const gevonden = [];
@@ -178,8 +244,8 @@ test('PowerShell start alleen nog na een klik van de gebruiker', () => {
     }
   }
   assert.deepEqual(gevonden.sort(), toegestaan.sort());
-  assert.match(zonderCommentaar(functie(lib, 'install_virtual_printer')), /run_elevated_ps_script\(/);
-  assert.match(zonderCommentaar(functie(lib, 'remove_virtual_printer')), /run_elevated_ps_script\(/);
+  assert.match(zonderCommentaar(functie(lib, 'install_virtual_printer')), /run_elevated_printer_action\(/);
+  assert.match(zonderCommentaar(functie(lib, 'remove_virtual_printer')), /run_elevated_printer_action\(/);
 });
 
 test('print_lijst bestaat alleen op Windows', () => {

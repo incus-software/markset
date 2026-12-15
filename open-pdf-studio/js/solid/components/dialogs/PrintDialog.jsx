@@ -41,6 +41,7 @@ import {
 import {
   posterOpties, posterIndeling, posterVellen, posterLabel, posterRandAfsnijding, geldigePosterSchaal, geldigeOverlap,
   POSTER_SCHAAL_MIN, POSTER_SCHAAL_MAX, OVERLAP_MAX_MM, SNIJTEKEN_DIKTE_PT,
+  posterSchaalVoorVellen, geldigAantalVellen, VELLEN_MIN, VELLEN_MAX,
 } from '../../../pdf/print-poster.js';
 import { leesGetalBegin, toonGetal } from '../../../core/getal-invoer.js';
 import { KLEUR_MODI, geldigeKleurModus } from '../../../pdf/print-kleur.js';
@@ -162,6 +163,11 @@ export default function PrintDialog(props) {
   const [posterCutMarks, setPosterCutMarks] = createSignal(bewaard.posterCutMarks);
   const [posterLabels, setPosterLabels] = createSignal(bewaard.posterLabels);
   const [posterOnlyLarge, setPosterOnlyLarge] = createSignal(bewaard.posterOnlyLarge);
+  // Schaal van het verdelen over vellen (#1409): vast percentage of passend
+  // op een aantal vellen breed × hoog.
+  const [posterFit, setPosterFit] = createSignal(bewaard.posterFit);
+  const [posterFitCols, setPosterFitCols] = createSignal(bewaard.posterFitCols);
+  const [posterFitRows, setPosterFitRows] = createSignal(bewaard.posterFitRows);
   // Kleine buitenranden afsnijden (#855): standaard aan, zodat een A1 op
   // randloze A3 2 x 2 blijft; uit = alle inhoud, desnoods een extra vel.
   // Alleen voor deze afdruk: niet bewaard, bij heropenen weer aan.
@@ -195,14 +201,34 @@ export default function PrintDialog(props) {
   // Posterafdruk (Type "Poster", print-poster.js): de tegelkeuzes, of null.
   // De poster vervangt de schaalkeuze én het aantal pagina's per vel.
   const [tilePrintArea, setTilePrintArea] = createSignal(false);
+  // De tegelkeuzes zonder schaal; "passend op vellen" rekent daarmee de
+  // schaal uit (posterSchaalVoorVellen, dezelfde regel als de afdruk).
+  const posterBasis = () => ({
+    overlap: posterOverlap(),
+    snijtekens: posterCutMarks(),
+    labels: posterLabels(),
+    alleenGroot: posterOnlyLarge(),
+    randAfsnijden: posterEdgeCrop(),
+  });
+  const posterRaster = () => (posterFit() === 'sheets'
+    ? { kolommen: posterFitCols(), rijen: posterFitRows() }
+    : null);
+  // De schaal bij "passend op vellen", of null zolang de paginamaten nog
+  // onderweg zijn (posterMaten staat verderop).
+  const [posterMaten, setPosterMaten] = createSignal(null);
+  const passendeSchaal = createMemo(() => {
+    if (scaling() !== 'poster') return null;
+    const raster = posterRaster();
+    const maten = posterMaten();
+    if (!raster || !maten) return null;
+    const { papier, orientatie } = plaatsingKeuzes();
+    return posterSchaalVoorVellen({ papier, orientatie, paginas: maten, ...raster, opties: posterBasis() });
+  });
   const poster = createMemo(() => (scaling() === 'poster'
     ? posterOpties({
-      schaal: posterScale(),
-      overlap: posterOverlap(),
-      snijtekens: posterCutMarks(),
-      labels: posterLabels(),
-      alleenGroot: posterOnlyLarge(),
-      randAfsnijden: posterEdgeCrop(),
+      ...posterBasis(),
+      schaal: passendeSchaal() ?? posterScale(),
+      raster: posterRaster(),
     })
     : tilePrintArea()
       ? posterOpties({ schaal: 100, overlap: 0, alleenGroot: false, labels: false, snijtekens: false, randAfsnijden: false })
@@ -251,7 +277,7 @@ export default function PrintDialog(props) {
   // De getoonde maat (pt, met draaiing) van elke af te drukken pagina, in
   // printvolgorde: de posterafdruk telt haar vellen per pagina. Alleen
   // opgehaald bij een poster; null = nog onderweg.
-  const [posterMaten, setPosterMaten] = createSignal(null);
+  const posterAan = createMemo(() => !!poster());
   let posterMatenBeurt = 0;
   // Hoeveel het voorbeeld er doorbladert: pagina's, vellen bij meerdere
   // pagina's per vel, de zijden van een boekje of de vellen van de poster.
@@ -804,9 +830,28 @@ export default function PrintDialog(props) {
     updatePreviewPages();
   }
 
+  // The Pages field can be used straight away (#1360): putting the cursor in
+  // it, or typing, chooses the custom range. Leaving the field empty again
+  // goes back to the range of before, so tabbing through the dialog or a
+  // stray click does not leave it on an empty custom range.
+  let rangeBeforePagesField = null;
+
+  function onCustomPagesFocus() {
+    if (activeRange() === 'custom') return;
+    rangeBeforePagesField = activeRange();
+    onRangeChange('custom');
+  }
+
+  function onCustomPagesBlur() {
+    const before = rangeBeforePagesField;
+    rangeBeforePagesField = null;
+    if (before && activeRange() === 'custom' && !customPages().trim()) onRangeChange(before);
+  }
+
   function onCustomPagesChange(value) {
     setCustomPages(value);
-    if (activeRange() === 'custom') updatePreviewPages();
+    if (activeRange() !== 'custom') setActiveRange('custom');
+    updatePreviewPages();
   }
 
   function onPrintContentChange(value) {
@@ -1021,16 +1066,13 @@ export default function PrintDialog(props) {
     // working meanwhile.
     const printer = selectedPrinter();
     const numCopies = Math.max(1, copies());
-    // Remember every choice for the next print action.
+    // Remember the choices for the next print action. Not the number of
+    // copies and not the page range (#1360, PRINT_EENMALIG): those start at
+    // one copy and all pages every time the dialog opens.
     state.preferences.printSettings = {
       printer,
-      copies: numCopies,
       duplex: duplex(),
       collate: collate(),
-      // Huidige weergave geldt voor dit ene moment: bewaard blijft de keuze
-      // van daarvoor, anders drukt de volgende Ctrl+P ongemerkt een uitsnede af.
-      range: ['view', 'area'].includes(activeRange()) ? bewaard.range : activeRange(),
-      customPages: customPages(),
       subset: activeSubset(),
       reverseOrder: reverseOrder(),
       scaling: scaling(),
@@ -1050,6 +1092,9 @@ export default function PrintDialog(props) {
       posterCutMarks: posterCutMarks(),
       posterLabels: posterLabels(),
       posterOnlyLarge: posterOnlyLarge(),
+      posterFit: posterFit(),
+      posterFitCols: geldigAantalVellen(posterFitCols()),
+      posterFitRows: geldigAantalVellen(posterFitRows()),
       flyerCount: flyerCount(),
       flyerCutMarks: flyerCutMarks(),
       bookletSheets: geldigKatern(bookletSheets()),
@@ -1259,6 +1304,30 @@ export default function PrintDialog(props) {
     if (poster() && previewIndex() >= sheets.length) setPreviewIndex(Math.max(0, sheets.length - 1));
   }));
 
+  // De samenvatting bij "Over vellen verdelen" (#1409): op hoeveel vellen van
+  // welk papier de getoonde pagina komt, in welk raster en op welke schaal,
+  // en hoeveel vellen de hele afdruk wordt.
+  const posterSamenvatting = createMemo(() => {
+    const huidig = huidigPosterVel();
+    if (!huidig || scaling() !== 'poster') return '';
+    const { indeling } = huidig;
+    const pageNum = previewPages()[huidig.paginaIndex];
+    const vel = indeling.vel;
+    const papier = indeling.aangenomen
+      ? 'A4'
+      : (effectief().naam || `${Math.round(Math.min(vel.breedteMm, vel.hoogteMm))} × ${Math.round(Math.max(vel.breedteMm, vel.hoogteMm))} mm`);
+    const schaal = Math.max(1, Math.round(indeling.schaal * 100));
+    let tekst = indeling.getegeld
+      ? t('print.tileSummary', {
+        page: pageNum, count: indeling.vellen.length, paper: papier,
+        cols: indeling.kolommen, rows: indeling.rijen, scale: schaal,
+      })
+      : t('print.tileSummaryOne', { page: pageNum, paper: papier, scale: schaal });
+    const totaal = posterVellenLijst().length;
+    if (previewPages().length > 1) tekst = `${tekst} ${t('print.tileTotal', { count: totaal, pages: previewPages().length })}`;
+    return tekst;
+  });
+
   // De regel onder de kop bij een poster: welke tegel van welke pagina, of
   // dat de pagina niet getegeld wordt; en of het vel een aanname is.
   const posterNotitie = createMemo(() => {
@@ -1266,10 +1335,14 @@ export default function PrintDialog(props) {
     if (!huidig) return '';
     const pageNum = previewPages()[huidig.paginaIndex];
     const { indeling, vel: v } = huidig;
+    // Bij "Over vellen verdelen" eerst de samenvatting (#1409): hoeveel
+    // vellen, welk raster, welke schaal; daarna welk vel er getoond wordt.
+    const samenvatting = posterSamenvatting();
     const tekst = indeling.getegeld
-      ? t('print.posterTileInfo', { page: pageNum, row: v.rij, col: v.kol, rows: indeling.rijen, cols: indeling.kolommen })
-      : t('print.posterNotTiled', { page: pageNum });
-    return indeling.aangenomen ? `${tekst} ${t('print.posterAssumedPaper', { paper: 'A4' })}` : tekst;
+      ? [samenvatting, t('print.posterTileInfo', { page: pageNum, row: v.rij, col: v.kol, rows: indeling.rijen, cols: indeling.kolommen })].filter(Boolean).join(' ')
+      : samenvatting || t('print.posterNotTiled', { page: pageNum });
+    const zin = /[.!?。]$/.test(tekst) ? tekst : `${tekst}.`;
+    return indeling.aangenomen ? `${zin} ${t('print.posterAssumedPaper', { paper: 'A4' })}` : tekst;
   });
 
   // De regel onder de kop bij een boekje: welk vel, welke kant en welke
@@ -1388,7 +1461,7 @@ export default function PrintDialog(props) {
 
   // De posterafdruk telt haar vellen per pagina: de maten van alle af te
   // drukken pagina's, zoals de print-PDF ze krijgt (getoond, met draaiing).
-  createEffect(on([previewPages, () => !!poster()], async ([pages, isPoster]) => {
+  createEffect(on([previewPages, posterAan], async ([pages, isPoster]) => {
     const beurt = ++posterMatenBeurt;
     if (!isPoster) {
       setPosterMaten(null);
@@ -1411,7 +1484,7 @@ export default function PrintDialog(props) {
   }));
 
   // Poster of boekje aan of uit: het voorbeeld begint weer bij het eerste vel.
-  createEffect(on(() => !!poster(), () => setPreviewIndex(0), { defer: true }));
+  createEffect(on(posterAan, () => setPreviewIndex(0), { defer: true }));
   // Een boekje aan of uit verandert ook wat Omgekeerde volgorde omdraait.
   createEffect(on(boekje, () => updatePreviewPages(), { defer: true }));
   createEffect(on(katern, () => setPreviewIndex(0), { defer: true }));
@@ -1479,8 +1552,9 @@ export default function PrintDialog(props) {
           <div class="print-printer-layout">
             <div class="print-printer-left">
               <div class="print-row">
-                <label class="print-label">{t('print.name')}</label>
+                <label class="print-label" for="print-printer">{t('print.name')}</label>
                 <select
+                  id="print-printer"
                   class="print-select"
                   value={selectedPrinter()}
                   onChange={(e) => {
@@ -1517,6 +1591,40 @@ export default function PrintDialog(props) {
               <Show when={bestandsPrinterHint()}>
                 <div class="print-row print-printer-hint">{bestandsPrinterHint()}</div>
               </Show>
+              {/* Copies and sides share the column beside the two buttons, so
+                  the buttons take no height of their own (#1360). */}
+              <div class="print-row print-row-wrap">
+                <label class="print-label" for="print-copies">{t('print.copies')}</label>
+                {/* Een bestand heeft geen exemplaren. */}
+                <input
+                  id="print-copies"
+                  type="text" inputmode="decimal" data-getal
+                  class="print-input"
+                  min="1"
+                  max="999"
+                  value={copies()}
+                  disabled={pdfDoel()}
+                  onInput={(e) => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
+                />
+                <label class="print-checkbox-label print-collate-label">
+                  <input
+                    type="checkbox"
+                    checked={collate()}
+                    disabled={pdfDoel()}
+                    onChange={(e) => setCollate(e.target.checked)}
+                  /> {t('print.collate')}
+                </label>
+              </div>
+              <div class="print-row">
+                <label class="print-label" for="print-duplex">{t('print.bookletSides')}</label>
+                <select id="print-duplex" class="print-select" value={duplex()} disabled={pdfDoel()}
+                  onChange={(e) => setDuplex(e.target.value)}>
+                  <option value="printer">{t('print.duplexDefault')}</option>
+                  <option value="simplex">{t('print.duplexSimplex')}</option>
+                  <option value="long-edge">{t('print.duplexLong')}</option>
+                  <option value="short-edge">{t('print.duplexShort')}</option>
+                </select>
+              </div>
             </div>
             <div class="print-printer-right">
               <button class="print-printer-action-btn" disabled={pdfDoel()} onClick={openPrinterProperties}>
@@ -1526,37 +1634,6 @@ export default function PrintDialog(props) {
                 {t('print.pageSetupBtn')}
               </button>
             </div>
-          </div>
-          <div class="print-row">
-            <label class="print-label">{t('print.copies')}</label>
-            {/* Een bestand heeft geen exemplaren. */}
-            <input
-              type="text" inputmode="decimal" data-getal
-              class="print-input"
-              min="1"
-              max="999"
-              value={copies()}
-              disabled={pdfDoel()}
-              onInput={(e) => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
-            />
-            <label class="print-checkbox-label print-collate-label">
-              <input
-                type="checkbox"
-                checked={collate()}
-                disabled={pdfDoel()}
-                onChange={(e) => setCollate(e.target.checked)}
-              /> {t('print.collate')}
-            </label>
-          </div>
-          <div class="print-row">
-            <label class="print-label" for="print-duplex">{t('print.bookletSides')}</label>
-            <select id="print-duplex" class="print-select" value={duplex()} disabled={pdfDoel()}
-              onChange={(e) => setDuplex(e.target.value)}>
-              <option value="printer">{t('print.duplexDefault')}</option>
-              <option value="simplex">{t('print.duplexSimplex')}</option>
-              <option value="long-edge">{t('print.duplexLong')}</option>
-              <option value="short-edge">{t('print.duplexShort')}</option>
-            </select>
           </div>
         </fieldset>
 
@@ -1593,17 +1670,19 @@ export default function PrintDialog(props) {
             </div>
           </div>
           <div class="print-row print-custom-row">
-            <label class="print-label">{t('print.pagesLabel')}</label>
+            <label class="print-label" for="print-custom-pages">{t('print.pagesLabel')}</label>
             <input
+              id="print-custom-pages"
               type="text"
               class="print-custom-input"
               placeholder={t('print.pagesPlaceholder')}
-              disabled={activeRange() !== 'custom'}
               value={customPages()}
+              onFocus={onCustomPagesFocus}
+              onBlur={onCustomPagesBlur}
               onInput={(e) => onCustomPagesChange(e.target.value)}
             />
           </div>
-          <div class="print-row">
+          <div class="print-row print-row-wrap">
             <label class="print-label">{t('print.subset')}</label>
             <div class="print-subset-btns">
               <button
@@ -1685,22 +1764,57 @@ export default function PrintDialog(props) {
           </Show>
 
           <Show when={scaling() === 'poster'}>
-            <div class="print-row print-zoom-row">
-              <label class="print-label">{t('print.posterScale')}</label>
-              <NumberStepper label={t('print.posterScale')} value={posterScale()} min={POSTER_SCHAAL_MIN} max={POSTER_SCHAAL_MAX}
-                onStep={direction => setPosterScale(geldigePosterSchaal(posterScale() + direction))}>
-              <input
-                type="text" inputmode="decimal" data-getal
-                aria-label={t('print.posterScale')}
-                class="print-input"
-                min={POSTER_SCHAAL_MIN}
-                max={POSTER_SCHAAL_MAX}
-                value={posterScale()}
-                onInput={onPosterScaleInput}
-                onChange={onPosterScaleChange}
-              />
-              </NumberStepper>
-              <span>%</span>
+            {/* Over vellen verdelen (#1409): welke pagina's, en de schaal als
+                percentage of passend op een aantal vellen. */}
+            <div class="print-row">
+              <label class="print-label" for="print-tile-pages">{t('print.tilePages')}</label>
+              <select id="print-tile-pages" class="print-select"
+                value={posterOnlyLarge() ? 'large' : 'all'}
+                onChange={(e) => batch(() => { setPosterOnlyLarge(e.target.value === 'large'); setPreviewIndex(0); })}>
+                <option value="large">{t('print.tilePagesLarge')}</option>
+                <option value="all">{t('print.tilePagesAll')}</option>
+              </select>
+            </div>
+            {/* Schaal op één regel: een vast percentage, of passend op een
+                aantal vellen breed × hoog; de uitkomst staat bij het voorbeeld. */}
+            <div class="print-row print-zoom-row print-tile-scale-row">
+              <label class="print-label" for="print-tile-fit">{t('print.posterScale')}</label>
+              <select id="print-tile-fit" class="print-select print-tile-fit-select"
+                value={posterFit()}
+                onChange={(e) => batch(() => { setPosterFit(e.target.value === 'sheets' ? 'sheets' : 'scale'); setPreviewIndex(0); })}>
+                <option value="scale">{t('print.tileFitScale')}</option>
+                <option value="sheets">{t('print.tileFitSheets')}</option>
+              </select>
+              <Show when={posterFit() === 'sheets'} fallback={<>
+                <NumberStepper label={t('print.tileScalePercent')} value={posterScale()} min={POSTER_SCHAAL_MIN} max={POSTER_SCHAAL_MAX}
+                  onStep={direction => setPosterScale(geldigePosterSchaal(posterScale() + direction))}>
+                <input
+                  type="text" inputmode="decimal" data-getal
+                  aria-label={t('print.tileScalePercent')}
+                  title={t('print.tileScaleHint')}
+                  class="print-input"
+                  min={POSTER_SCHAAL_MIN}
+                  max={POSTER_SCHAAL_MAX}
+                  value={posterScale()}
+                  onInput={onPosterScaleInput}
+                  onChange={onPosterScaleChange}
+                />
+                </NumberStepper>
+                <span>%</span>
+              </>}>
+                <input id="print-tile-cols" type="text" inputmode="decimal" data-getal class="print-input print-tile-count"
+                  aria-label={t('print.tileAcross')} title={t('print.tileAcross')}
+                  min={VELLEN_MIN} max={VELLEN_MAX} value={posterFitCols()}
+                  onChange={(e) => { const n = geldigAantalVellen(e.target.value, posterFitCols()); setPosterFitCols(n); e.target.value = n; }} />
+                <span>×</span>
+                <input id="print-tile-rows" type="text" inputmode="decimal" data-getal class="print-input print-tile-count"
+                  aria-label={t('print.tileDown')} title={t('print.tileDown')}
+                  min={VELLEN_MIN} max={VELLEN_MAX} value={posterFitRows()}
+                  onChange={(e) => { const n = geldigAantalVellen(e.target.value, posterFitRows()); setPosterFitRows(n); e.target.value = n; }} />
+                <Show when={passendeSchaal()}>
+                  <span class="print-tile-fit-scale">{t('print.tileFitResult', { scale: passendeSchaal() })}</span>
+                </Show>
+              </Show>
             </div>
             <div class="print-row print-zoom-row">
               <label class="print-label">{t('print.posterOverlap')}</label>
@@ -1938,15 +2052,6 @@ export default function PrintDialog(props) {
                   checked={posterLabels()}
                   onChange={(e) => setPosterLabels(e.target.checked)}
                 /> {t('print.posterLabels')}
-              </label>
-            </div>
-            <div class="print-row print-checkbox-row">
-              <label class="print-checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={posterOnlyLarge()}
-                  onChange={(e) => setPosterOnlyLarge(e.target.checked)}
-                /> {t('print.posterOnlyLarge')}
               </label>
             </div>
           </Show>
