@@ -484,7 +484,7 @@ try {
   await clickAt(400, 400);
   bare = await read();
   assert.equal(bare.count, 1, 'the door is not placed');
-  const noScale = 'Not placed: 900 mm does not fit in this wall. No scale set: use Calibrate on the Drawing tab';
+  const noScale = 'Not placed: 900 mm does not fit in this wall. No scale set: use Calibrate on the Measure tab'; // Markset: Calibrate is on the Measure tab
   assert.ok((await statusText()).includes(noScale), 'without a scale the refusal says where to set it');
   assert.deepEqual(await note(), [noScale, 'warning']);
 
